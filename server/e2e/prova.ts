@@ -403,7 +403,7 @@ try {
 
   await prova("app interrotta tra scrittura e conferma: niente doppioni né perdite", async () => {
     const note: string[] = [];
-    const casi: [Guasto, number][] = [["uccidi prima della conferma", 0], ["uccidi dopo la conferma", 0], ...[0, 15, 40, 80, 150, 300].map((ms): [Guasto, number] => ["uccidi mentre applica", ms])];
+    const casi: [Guasto, number][] = [["uccidi prima della conferma", 0], ["uccidi dopo la conferma", 0], ...[0, 300, 500, 700, 900, 1100, 1300, 1600, 2000].map((ms): [Guasto, number] => ["uccidi mentre applica", ms])];
     for (const [i, [tipo, ms]] of casi.entries()) {
       const nome = `Interruzione ${i}`;
       const righe = Array.from({ length: 150 }, (_, n) => `Lotto ${i} riga ${n},${n}`).join("\n");
@@ -436,6 +436,7 @@ try {
       uguali(tutteLeVoci(await giorno()).filter((v) => v.nome.startsWith(`${nome}.`)).length, 3, "voci lette da Claude");
       note.push(`${tipo}${ms || tipo === "uccidi mentre applica" ? ` +${ms} ms` : ""}: alla chiusura ${scritte.join("+")}`);
     }
+    pretendi(note.some((n) => /mentre applica.*(150|0)\+(3|0)$/.test(n)) && new Set(note.map((n) => n.split("chiusura ")[1])).size > 1, "nessuna interruzione ha colpito la scrittura");
     return note.join("; ");
   });
 

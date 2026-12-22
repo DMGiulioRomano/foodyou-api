@@ -263,6 +263,13 @@ test("riportare un valore com'era prima è un comando nuovo, non un doppione", a
   await svuota();
 });
 
+test("avvisa quando mancano i valori che l'app mostra sempre", async () => {
+  const con = async (nutrienti: object) => (await chiama("aggiungi_al_diario", { voci: [{ pasto: "Cena", manuale: { nome: "Gelato", nutrienti } }] })).dati.avvisi;
+  assert.match((await con({ energia_kcal: 200, grassi_g: 0 }))[0], /mancano proteine_g, carboidrati_g/);
+  assert.equal(await con({ energia_kcal: 200, grassi_g: 0, proteine_g: 3, carboidrati_g: 30 }), undefined);
+  await svuota();
+});
+
 test("stato_comandi accorcia l'esito di un CSV molto lungo, errori per primi", async () => {
   const { dati } = await chiama("importa_csv", { csv: "Name\nLungo" });
   const righe = Array.from({ length: 2000 }, (_, i) => ({ riga: i + 2, nome: `P${i}`, esito: i === 1999 ? "errore" : "aggiunto", motivo: "" }));

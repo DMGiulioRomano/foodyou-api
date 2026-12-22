@@ -250,6 +250,14 @@ async function accoda(env: Env, contesto: Contesto, c: DaAccodare): Promise<stri
   })];
 }
 
+const MOSTRATI = ["energia_kcal", "proteine_g", "carboidrati_g", "grassi_g"];
+
+/** L'app segna in rosso i cibi a cui manca uno di questi valori, anche se conta gli altri. */
+function avvisaMancanti(nome: string, nutrienti: Record<string, unknown> | undefined, avvisi: string[]): void {
+  const mancanti = MOSTRATI.filter((n) => typeof nutrienti?.[n] !== "number");
+  if (mancanti.length > 0) avvisi.push(`"${nome}": l'app lo segnala come incompleto, mancano ${mancanti.join(", ")}.`);
+}
+
 interface Riferito { rif: string; nome: string; liquido: number; porzione: number | null; confezione: number | null }
 
 /** Cerca nella copia i cibi citati. Il telefono resta l'autorità: qui si anticipano solo gli errori sicuri. */
@@ -572,6 +580,7 @@ async function aggiungiAlDiario(env: Env, a: Record<string, unknown>): Promise<s
     const comune = { data: giorno, pasto: scelto.id };
     if (v.manuale) {
       if (v.cibo || v.quantita !== undefined || v.unita) throw new ErroreUso(`${dove}: usa cibo con quantita e unita, oppure manuale, non entrambi.`);
+      avvisaMancanti(v.manuale.nome, v.manuale.nutrienti, avvisi);
       righe.push(`${v.manuale.nome} (voce rapida) a ${scelto.nome} del ${giorno}`);
       return { ...comune, manuale: v.manuale };
     }
@@ -672,8 +681,10 @@ async function creaProdotto(env: Env, a: Record<string, unknown>): Promise<strin
   verifica(a, schemaCreaProdotto);
   controllaPer100(a.nutrienti as Record<string, number>);
   const contesto = await leggiContesto(env);
+  const avvisi: string[] = [];
+  avvisaMancanti(a.nome as string, a.nutrienti as Record<string, unknown>, avvisi);
   return accoda(env, contesto, {
-    strumento: "crea_prodotto", argomenti: { ...a, liquido: a.liquido === true },
+    strumento: "crea_prodotto", argomenti: { ...a, liquido: a.liquido === true }, avvisi,
     riassunto: accorcia(`Crea il prodotto ${a.nome as string}${a.marca ? ` (${a.marca as string})` : ""}`),
     extra: (id) => ({ riferimento: `nuovo:${id}`, uso: "Puoi già usare questo riferimento in crea_ricetta e aggiungi_al_diario." }),
   });
@@ -839,7 +850,7 @@ export const STRUMENTI: Strumento[] = [
     "Dice se i comandi inviati sono in coda, applicati o rifiutati e perché. Usalo prima di dire che una modifica è riuscita.",
     schemaStato, LETTURA, statoComandi),
   strumento("aggiungi_al_diario", "Aggiungi al diario",
-    `Aggiunge una o più voci al diario, anche un'intera giornata: vengono applicate tutte o nessuna.${NOTA_SCRITTURA}`,
+    `Aggiunge una o più voci al diario, anche un'intera giornata: vengono applicate tutte o nessuna. Per le voci manuali: indica sempre almeno energia, proteine, carboidrati e grassi: se non li conosci stimali e dillo all'utente. Un valore sconosciuto non va messo a 0.${NOTA_SCRITTURA}`,
     schemaAggiungi, AGGIUNTA, aggiungiAlDiario),
   strumento("modifica_voce", "Modifica una voce del diario",
     `Cambia quantità, pasto o data di una voce del diario.${NOTA_SCRITTURA}`, schemaModificaVoce, MODIFICA, modificaVoce),
@@ -847,7 +858,7 @@ export const STRUMENTI: Strumento[] = [
     `Elimina UNA voce del diario. Chiedi conferma all'utente se non l'ha chiesto chiaramente.${NOTA_SCRITTURA}`,
     schemaElimina, MODIFICA, eliminaVoce),
   strumento("crea_prodotto", "Crea un prodotto",
-    `Crea un prodotto con i valori per 100 g o 100 ml. Prima controlla con cerca_cibo che non esista già.${NOTA_SCRITTURA}`,
+    `Crea un prodotto con i valori per 100 g o 100 ml. Prima controlla con cerca_cibo che non esista già. Indica sempre almeno energia, proteine, carboidrati e grassi: se non li conosci stimali e dillo all'utente. Un valore sconosciuto non va messo a 0.${NOTA_SCRITTURA}`,
     schemaCreaProdotto, AGGIUNTA, creaProdotto),
   strumento("modifica_prodotto", "Modifica un prodotto",
     `Cambia solo i campi indicati di un prodotto; null cancella un valore. I giorni già registrati nel diario non cambiano.${NOTA_SCRITTURA}`,
