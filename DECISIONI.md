@@ -11,6 +11,9 @@ Una riga per scelta, con il motivo. Le più recenti in fondo.
 | 2026-12-22 | Emulatore Android 14 (API 34) `default` x86_64 su `ubuntu-latest`, con `reactivecircus/android-emulator-runner` | Accelerato con KVM; l'immagine senza app Google è più leggera (con `google_apis` il launcher si bloccava e copriva l'app) |
 | 2026-12-22 | Le azioni di terze parti sono fissate al commit, il token dei workflow è di sola lettura | Un'etichetta può essere spostata su codice diverso, un commit no |
 | 2026-12-22 | `strumenti/controlla-segreti.sh` gira prima di ogni push; le parole personali vietate stanno in `.git/info/parole-vietate`, fuori dal repository | Un elenco pubblico delle parole da nascondere le rivelerebbe |
+| 2026-12-22 | Le prove partono con un push su `main` che tocca l'app o gli script | Dalla sessione cloud non si possono avviare workflow a mano, e così non girano quando cambia solo la documentazione |
+| 2026-12-22 | Nella cache di GitHub librerie e risultati di compilazione sono separati e salvati prima della prova | Restano utili anche se la prova fallisce; la compilazione scende da 5 minuti a 30 secondi |
+| 2026-12-22 | I commit usano il nome utente GitHub e l'indirizzo noreply | Non aggiunge altri dati personali alla cronologia pubblica |
 
 ## Unire un aggiornamento futuro di Food You
 
