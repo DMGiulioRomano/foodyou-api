@@ -23,7 +23,16 @@ raccogli() {
 }
 trap raccogli EXIT
 
-adb root >/dev/null; adb wait-for-device
+# "Avviato" non vuol dire pronto: i servizi di sistema possono ancora ripartire, e adb root stacca il collegamento.
+pronto() { [ "$(adb shell 'getprop sys.boot_completed; id -u; settings put global hide_error_dialogs 1 && pm path android >/dev/null && echo si' 2>/dev/null | tr -d '\r' | tr '\n' ' ')" = "1 0 si " ]; }
+sleep 5; adb root >/dev/null || true; adb wait-for-device
+volte=0
+for _ in $(seq 60); do
+  if pronto; then volte=$((volte + 1)); else volte=0; adb root >/dev/null 2>&1 || true; fi
+  [ "$volte" -ge 3 ] && break
+  sleep 2
+done
+[ "$volte" -ge 3 ] || { echo "ERRORE: l'emulatore non è pronto" | tee -a prove/riepilogo.txt; exit 1; }
 adb logcat -G 16M || true
 adb logcat -c || true
 # Gli avvisi di blocco delle app di sistema coprirebbero la nostra. Quelli della nostra app non
