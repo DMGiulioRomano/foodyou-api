@@ -3,6 +3,7 @@ package com.maksimowiczm.foodyou.app.di
 import com.maksimowiczm.foodyou.app.infrastructure.FoodYouConfig
 import com.maksimowiczm.foodyou.app.infrastructure.FoodYouLogger
 import com.maksimowiczm.foodyou.app.infrastructure.room.roomModule
+import com.maksimowiczm.foodyou.claude.claudeModule
 import com.maksimowiczm.foodyou.common.config.AppConfig
 import com.maksimowiczm.foodyou.common.config.NetworkConfig
 import com.maksimowiczm.foodyou.common.infrastructure.auth.authModule
@@ -31,4 +32,5 @@ fun appModule(applicationCoroutineScope: CoroutineScope) = module {
     inMemoryModule()
     roomModule()
     systemModule()
+    claudeModule()
 }

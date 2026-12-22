@@ -107,6 +107,15 @@ kotlin {
             implementation(libs.koin.android)
             implementation(libs.ktor.client.okhttp)
             implementation(libs.sqlite.android)
+            implementation(libs.work.runtime)
+        }
+
+        androidUnitTest.dependencies {
+            implementation(libs.robolectric)
+            implementation(libs.ktor.client.mock)
+            implementation(libs.zxing.android.embedded)
+            implementation(libs.androidx.testCore)
+            implementation(libs.androidx.testExt.junit)
         }
 
         androidInstrumentedTest.dependencies {
@@ -125,7 +134,7 @@ android {
     compileSdk = libs.versions.android.compileSdk.get().toInt()
 
     defaultConfig {
-        applicationId = "com.maksimowiczm.foodyou"
+        applicationId = "io.github.dmgiulioromano.foodyouapi"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionCode = libs.versions.android.versionCode.get().toInt()
@@ -137,8 +146,21 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     packaging { resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" } }
+    testOptions { unitTests { isIncludeAndroidResources = true } }
+    // La chiave di firma non sta mai nel repository: arriva da un file esterno e da variabili
+    // d'ambiente. Senza queste variabili la release si compila ma non è firmata.
+    val fileFirma = providers.environmentVariable("FIRMA_FILE").orNull
+    if (!fileFirma.isNullOrBlank()) {
+        signingConfigs.create("personale") {
+            storeFile = file(fileFirma)
+            storePassword = providers.environmentVariable("FIRMA_PASSWORD").get()
+            keyAlias = providers.environmentVariable("FIRMA_ALIAS").get()
+            keyPassword = providers.environmentVariable("FIRMA_PASSWORD").get()
+        }
+    }
     buildTypes {
         getByName("release") {
+            signingConfig = signingConfigs.findByName("personale")
             isMinifyEnabled = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

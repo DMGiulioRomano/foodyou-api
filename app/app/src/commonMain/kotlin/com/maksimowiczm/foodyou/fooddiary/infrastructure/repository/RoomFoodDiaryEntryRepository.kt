@@ -324,7 +324,7 @@ private fun DiaryFoodProduct.toEntity(): DiaryProductEntity {
     )
 }
 
-private fun DiaryProductEntity.toModel(): DiaryFoodProduct =
+internal fun DiaryProductEntity.toModel(): DiaryFoodProduct =
     DiaryFoodProduct(
         name = name,
         nutritionFacts = toNutritionFacts(nutrients, vitamins, minerals),

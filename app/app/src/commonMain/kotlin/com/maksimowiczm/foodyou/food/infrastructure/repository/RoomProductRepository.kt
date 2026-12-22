@@ -87,7 +87,7 @@ internal class RoomProductRepository(private val productDao: ProductDao) : Produ
     }
 }
 
-private fun ProductEntity.toModel(): Product =
+internal fun ProductEntity.toModel(): Product =
     Product(
         id = FoodId.Product(this.id),
         name = this.name,

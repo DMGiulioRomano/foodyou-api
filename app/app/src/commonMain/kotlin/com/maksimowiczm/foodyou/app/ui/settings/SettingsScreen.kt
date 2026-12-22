@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.PrivacyTip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeFlexibleTopAppBar
@@ -36,6 +37,7 @@ fun SettingsScreen(
     onGoals: () -> Unit,
     onPersonalization: () -> Unit,
     onDatabase: () -> Unit,
+    onClaude: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -103,6 +105,18 @@ fun SettingsScreen(
             item {
                 DatabaseSettingsListItem(
                     onClick = onDatabase,
+                    shape = shape,
+                    color = color,
+                    contentColor = contentColor,
+                )
+            }
+
+            item {
+                SettingsListItem(
+                    icon = { Icon(Icons.Outlined.Forum, null) },
+                    label = { Text("Claude") },
+                    supportingContent = { Text("Collegamento, sincronizzazione e backup") },
+                    onClick = onClaude,
                     shape = shape,
                     color = color,
                     contentColor = contentColor,

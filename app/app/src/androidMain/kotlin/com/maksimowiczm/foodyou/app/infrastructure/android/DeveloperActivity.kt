@@ -46,13 +46,17 @@ import com.maksimowiczm.foodyou.app.infrastructure.room.DATABASE_NAME
 import com.maksimowiczm.foodyou.app.infrastructure.room.FoodYouDatabase
 import com.maksimowiczm.foodyou.app.ui.common.component.ArrowBackIconButton
 import com.maksimowiczm.foodyou.app.ui.theme.FoodYouTheme
+import com.maksimowiczm.foodyou.claude.Sincronizzatore
 import com.maksimowiczm.foodyou.common.compose.utility.LocalClipboardManager
 import com.maksimowiczm.foodyou.common.extension.now
 import foodyou.app.generated.resources.*
 import java.io.InputStream
 import java.io.OutputStream
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDateTime
 import org.jetbrains.compose.resources.stringResource
@@ -196,6 +200,7 @@ private fun Context.SaveDatabaseListItem() {
 private fun Context.ReplaceDatabaseListItem(onLock: () -> Unit, onFinish: () -> Unit) {
     var showReplaceDatabaseDialog by rememberSaveable { mutableStateOf(false) }
     val database: FoodYouDatabase = koinInject()
+    val sincronizzatore: Sincronizzatore = koinInject()
     val typography = MaterialTheme.typography
 
     val launcher =
@@ -210,8 +215,14 @@ private fun Context.ReplaceDatabaseListItem(onLock: () -> Unit, onFinish: () -> 
                 }
 
                 onLock()
-                stream.use { replaceDatabase(database, it) }
-                onFinish()
+                // Fuori dalla schermata, che onLock() smonta: non deve interrompersi a metà. La
+                // sincronizzazione con Claude resta ferma da qui alla chiusura del processo.
+                CoroutineScope(Dispatchers.IO).launch {
+                    sincronizzatore.sostituisciDatabase {
+                        stream.use { replaceDatabase(database, it) }
+                    }
+                    withContext(Dispatchers.Main) { onFinish() }
+                }
             }
         }
 

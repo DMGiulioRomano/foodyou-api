@@ -26,12 +26,28 @@ internal class DataStoreGoalsRepository(private val dataStore: DataStore<Prefere
         }
     }
 
-    override fun observeWeeklyGoals(): Flow<WeeklyGoals> =
-        dataStore.data.map { preferences ->
-            preferences[GoalsDataStoreKeys.weeklyGoals]?.let { serialized ->
-                Json.decodeFromString<DataStoreWeeklyGoals>(serialized).toWeeklyGoals()
-            } ?: WeeklyGoals.defaultGoals
+    override suspend fun updateWeeklyGoalsOnce(
+        operationId: String,
+        transform: (WeeklyGoals) -> WeeklyGoals,
+    ) {
+        dataStore.updateData { preferences ->
+            if (preferences[GoalsDataStoreKeys.lastOperation] == operationId) {
+                return@updateData preferences
+            }
+            preferences.toMutablePreferences().apply {
+                val updated = DataStoreWeeklyGoals(transform(preferences.weeklyGoals()))
+                set(GoalsDataStoreKeys.weeklyGoals, Json.encodeToString(updated))
+                set(GoalsDataStoreKeys.lastOperation, operationId)
+            }
         }
+    }
+
+    override fun observeWeeklyGoals(): Flow<WeeklyGoals> = dataStore.data.map { it.weeklyGoals() }
+
+    private fun Preferences.weeklyGoals(): WeeklyGoals =
+        this[GoalsDataStoreKeys.weeklyGoals]?.let { serialized ->
+            Json.decodeFromString<DataStoreWeeklyGoals>(serialized).toWeeklyGoals()
+        } ?: WeeklyGoals.defaultGoals
 
     override fun observeDailyGoals(date: LocalDate): Flow<DailyGoal> =
         observeWeeklyGoals().map {
@@ -49,6 +65,7 @@ internal class DataStoreGoalsRepository(private val dataStore: DataStore<Prefere
 
 private object GoalsDataStoreKeys {
     val weeklyGoals = stringPreferencesKey("fooddiary:weekly_goals_2")
+    val lastOperation = stringPreferencesKey("fooddiary:weekly_goals_last_operation")
 }
 
 @Serializable

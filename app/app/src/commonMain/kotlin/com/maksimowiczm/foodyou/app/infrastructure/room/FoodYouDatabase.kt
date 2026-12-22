@@ -14,6 +14,7 @@ import com.maksimowiczm.foodyou.app.infrastructure.room.migration.deleteUsedFood
 import com.maksimowiczm.foodyou.app.infrastructure.room.migration.fixMeasurementSuggestions
 import com.maksimowiczm.foodyou.app.infrastructure.room.migration.foodYou3Migration
 import com.maksimowiczm.foodyou.app.infrastructure.room.migration.unlinkDiaryMigration
+import com.maksimowiczm.foodyou.claude.ClaudeDao
 import com.maksimowiczm.foodyou.common.domain.database.TransactionProvider
 import com.maksimowiczm.foodyou.common.domain.database.TransactionScope as DomainTransactionScope
 import com.maksimowiczm.foodyou.common.infrastructure.room.FoodSourceTypeConverter
@@ -129,6 +130,7 @@ abstract class FoodYouDatabase :
     FoodSearchDatabase,
     FoodDiaryDatabase,
     SponsorshipDatabase {
+    abstract val claudeDao: ClaudeDao
 
     override suspend fun <T> withTransaction(block: suspend DomainTransactionScope<T>.() -> T): T =
         useWriterConnection {

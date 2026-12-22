@@ -36,6 +36,7 @@ import com.maksimowiczm.foodyou.app.ui.personalization.PersonalizeNutritionFacts
 import com.maksimowiczm.foodyou.app.ui.settings.SettingsScreen
 import com.maksimowiczm.foodyou.app.ui.sponsor.SponsorScreen
 import com.maksimowiczm.foodyou.app.ui.theme.ThemeScreen
+import com.maksimowiczm.foodyou.claude.ClaudeScreen
 import com.maksimowiczm.foodyou.common.domain.measurement.Measurement
 import com.maksimowiczm.foodyou.common.domain.measurement.MeasurementType
 import com.maksimowiczm.foodyou.common.domain.measurement.from
@@ -92,6 +93,7 @@ fun FoodYouAppNavHost(onDatabaseBackup: () -> Unit, modifier: Modifier = Modifie
                 onGoals = { navController.navigateSingleTop(GoalsSetup) },
                 onPersonalization = { navController.navigateSingleTop(Personalization) },
                 onDatabase = { navController.navigateSingleTop(DatabaseSettings) },
+                onClaude = { navController.navigateSingleTop(Claude) },
             )
         }
         forwardBackwardComposable<Language> {
@@ -119,6 +121,9 @@ fun FoodYouAppNavHost(onDatabaseBackup: () -> Unit, modifier: Modifier = Modifie
                 onBack = { navController.popBackStackInclusive<GoalsSetup>() },
                 onSave = { navController.popBackStackInclusive<GoalsSetup>() },
             )
+        }
+        forwardBackwardComposable<Claude> {
+            ClaudeScreen(onBack = { navController.popBackStackInclusive<Claude>() })
         }
         forwardBackwardComposable<DatabaseSettings> {
             DatabaseSettingsScreen(
@@ -399,6 +404,8 @@ fun FoodYouAppNavHost(onDatabaseBackup: () -> Unit, modifier: Modifier = Modifie
 @Serializable private data class Goals(val epochDay: Long)
 
 @Serializable private object GoalsSetup
+
+@Serializable private object Claude
 
 @Serializable private object DatabaseSettings
 

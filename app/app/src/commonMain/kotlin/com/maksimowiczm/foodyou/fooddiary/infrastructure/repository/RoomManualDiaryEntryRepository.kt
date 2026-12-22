@@ -53,7 +53,7 @@ internal class RoomManualDiaryEntryRepository(private val dao: ManualDiaryEntryD
     override suspend fun delete(id: ManualDiaryEntryId) = dao.delete(id.value)
 }
 
-private fun ManualDiaryEntryEntity.toModel(): ManualDiaryEntry =
+internal fun ManualDiaryEntryEntity.toModel(): ManualDiaryEntry =
     ManualDiaryEntry(
         id = ManualDiaryEntryId(id),
         mealId = mealId,
