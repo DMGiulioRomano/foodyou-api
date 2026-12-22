@@ -1,0 +1,20 @@
+:root { color-scheme: light dark; --accento: #2e6b3f; --testo-accento: #fff; --bordo: #8886; --errore: #b3261e; }
+@media (prefers-color-scheme: dark) { :root { --accento: #9bd4a6; --testo-accento: #0b3819; --errore: #f2b8b5; } }
+* { box-sizing: border-box; }
+body { margin: 0; font: 1.05rem/1.5 system-ui, sans-serif; }
+main { max-width: 34rem; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; }
+h1 { font-size: 1.6rem; line-height: 1.2; }
+h2 { font-size: 1.15rem; margin: 0 0 .25rem; }
+section { border-top: 1px solid var(--bordo); padding: 1.25rem 0; }
+label { display: block; font-weight: 600; }
+input:not([type=hidden]), textarea { display: block; width: 100%; margin-top: .35rem; padding: .75rem; font: inherit; border: 1px solid var(--bordo); border-radius: .5rem; }
+textarea { font-family: ui-monospace, monospace; font-size: .9rem; overflow-wrap: anywhere; }
+.pulsanti { display: flex; flex-wrap: wrap; gap: .75rem; }
+form { margin-top: 1rem; }
+button { min-height: 3rem; margin-top: 1rem; padding: .6rem 1.2rem; font: inherit; font-weight: 600; border-radius: 1.5rem; border: 2px solid var(--accento); background: var(--accento); color: var(--testo-accento); cursor: pointer; }
+section button { margin-top: 0; }
+button.secondario { background: none; color: var(--accento); }
+button.pericolo { background: none; color: var(--errore); border-color: var(--errore); }
+.errore { color: var(--errore); font-weight: 600; }
+.avviso { font-weight: 600; }
+#qr img { display: block; max-width: 100%; height: auto; background: #fff; border-radius: .5rem; image-rendering: pixelated; }

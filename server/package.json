@@ -1,0 +1,24 @@
+{
+  "name": "foodyou-api-server",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "license": "GPL-3.0-only",
+  "scripts": {
+    "dev": "wrangler dev",
+    "tipi": "tsc --noEmit",
+    "test": "node --test --test-reporter=spec test/*.test.ts"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261217.1",
+    "@modelcontextprotocol/client": "2.6.0",
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "@types/node": "22.20.8",
+    "esbuild": "0.28.2",
+    "jsqr": "1.4.0",
+    "miniflare": "5.20261217.1",
+    "qrcode-generator": "2.0.4",
+    "typescript": "7.1.2",
+    "wrangler": "4.176.2"
+  }
+}

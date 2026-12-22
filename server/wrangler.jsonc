@@ -1,0 +1,21 @@
+{
+  // Configurazione del server. Nessun dato personale: l'identificativo vero del
+  // database si passa solo sul proprio computer (vedi GUIDA_PARTE_B.md).
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "foodyou-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  // Nessun registro delle richieste: potrebbe contenere dati del diario.
+  "observability": { "enabled": false },
+  "assets": { "directory": "./pubblico" },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "foodyou-api",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ]
+}
