@@ -9,6 +9,8 @@ on:
     paths:
       - 'app/**'
       - 'strumenti/prova-emulatore.sh'
+      - 'strumenti/schermo.py'
+      - 'strumenti/verifica-schema.sh'
       - '.github/workflows/emulatore.yml'
 
 permissions:

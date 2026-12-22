@@ -59,3 +59,12 @@ Fonte: [documentazione sull'autenticazione](https://claude.com/docs/connectors/b
 - PKCE S256 sempre presente; indirizzo di ritorno `https://claude.ai/api/mcp/auth_callback`.
 - Serve un `401` con `WWW-Authenticate: Bearer resource_metadata="…"`; il campo `resource` deve coincidere esattamente con l'indirizzo inserito.
 - Registrazione e rilascio dei token devono rispondere entro 10 secondi.
+
+## Punti del codice 3.4.9 ricontrollati il 2026-12-22
+
+Letti nel sorgente, non ancora provati in esecuzione. Percorsi relativi a `app/app/src/`.
+
+- Confermati: `observe(id)` con `filterNotNull` dentro la transazione di `UpdateFoodDiaryEntryUseCase`; posizione di `Food.toDiaryFood()`; `FoodDiaryEntryCreatedEvent` pubblicato solo da `AddEntryViewModel`; regole grammi/millilitri; contatore CSV che conta ogni riga; export CSV senza raddoppio delle virgolette; obiettivi in DataStore; `Measurement` e `ManualDiaryEntry` separate; `allowBackup` attivo.
+- In più: anche porzione e confezione danno `InvalidMeasurement` se il cibo non ha il peso corrispondente.
+- In più: l'import CSV è una sola transazione e una riga sbagliata fa fallire tutto. `importa_csv` deve quindi controllare le righe una per una prima di scrivere.
+- La sostituzione del database sta in `DeveloperActivity`: chiude il database, copia il file e termina il processo.
