@@ -33,6 +33,9 @@ Un subagente che non ha scritto il codice lo ha confrontato con l'incarico. Ha s
 - **Il telefono di destinazione**: installazione, fotocamera per il codice QR (provata solo la lettura dell'immagine), sincronizzazione con app chiusa. Il produttore limita molto le app in background.
 - **Passaggio dei dati dall'app originale** con «Sostituisci il database»: la parte che scambia il file è dell'app originale; la scelta del file a mano non è stata provata nell'emulatore.
 - **Workflow «APK firmato»**: serve la chiave personale e si avvia solo a mano. La firma con una chiave creata allo stesso modo è stata provata in locale.
+- **Limite di 60 secondi per comando nell'app**: la correzione è stata provata dal revisore su una copia del codice, ma nel repository non c'è un test che la copra. Il caso che lo faceva scattare (ricetta senza ingredienti) ha invece il suo test.
+- **Nomi dei menu nella guida**: quelli di ColorOS, Cloudflare, GitHub e claude.ai vengono da documentazione e guide in rete, non da una prova. Possono essere un po' diversi.
+- **Risposte lente o rifiutate da Claude** con diari di anni o risposte molto lunghe: provato solo con 60 giorni di diario.
 - **Interruzione della corrente** del telefono: è stato provato solo che l'app venga uccisa.
 - I test di migrazione originali di Food You richiedono l'emulatore: non eseguiti. Lo schema non è cambiato.
 
