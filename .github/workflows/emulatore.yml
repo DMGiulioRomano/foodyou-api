@@ -20,7 +20,7 @@ concurrency:
 
 env:
   API_LEVEL: '34'
-  ANDROID_TARGET: google_apis
+  ANDROID_TARGET: default
   ANDROID_ARCH: x86_64
 
 jobs:
@@ -46,20 +46,50 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Cache di Gradle
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # Due cache: le librerie cambiano di rado e pesano molto, i risultati di
+      # compilazione cambiano a ogni commit e pesano poco.
+      - name: Recupera le librerie
+        id: librerie
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('app/**/*.gradle.kts', 'app/gradle/libs.versions.toml', 'app/gradle/wrapper/gradle-wrapper.properties') }}-${{ github.sha }}
-          restore-keys: |
-            gradle-${{ runner.os }}-${{ hashFiles('app/**/*.gradle.kts', 'app/gradle/libs.versions.toml', 'app/gradle/wrapper/gradle-wrapper.properties') }}-
-            gradle-${{ runner.os }}-
+            ~/.gradle/caches/modules-2
+            ~/.gradle/caches/jars-9
+            ~/.gradle/caches/8.13
+          key: librerie-${{ runner.os }}-${{ hashFiles('app/**/*.gradle.kts', 'app/gradle.properties', 'app/gradle/libs.versions.toml', 'app/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: librerie-${{ runner.os }}-
+
+      - name: Recupera i risultati di compilazione
+        id: compilazione
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: compilazione-${{ runner.os }}-${{ hashFiles('app/**') }}
+          restore-keys: compilazione-${{ runner.os }}-
 
       - name: Compila l'app
         working-directory: app
         run: ./gradlew :app:assembleDebug --console=plain --stacktrace
+
+      # Salvate subito dopo la compilazione: restano utili anche se la prova fallisce.
+      - name: Conserva le librerie
+        if: steps.librerie.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/wrapper
+            ~/.gradle/caches/modules-2
+            ~/.gradle/caches/jars-9
+            ~/.gradle/caches/8.13
+          key: ${{ steps.librerie.outputs.cache-primary-key }}
+
+      - name: Conserva i risultati di compilazione
+        if: steps.compilazione.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: ${{ steps.compilazione.outputs.cache-primary-key }}
 
       - name: Avvia l'emulatore ed esegue la prova
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
