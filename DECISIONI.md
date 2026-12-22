@@ -8,12 +8,15 @@ Una riga per scelta, con il motivo. Le più recenti in fondo.
 | 2026-12-22 | Il collegamento git all'originale è solo in lettura (indirizzo di push non valido) e il controllo prima del push accetta solo il mio repository | Nulla può finire per sbaglio all'autore |
 | 2026-12-22 | Si lavora su un ramo e si allinea `main` subito dopo ogni pezzo funzionante | GitHub avvia a mano solo i workflow presenti su `main` |
 | 2026-12-22 | JDK 21, Android SDK 36, build-tools 35 e 36 installati da `strumenti/prepara-macchina.sh` | Sono le versioni richieste da 3.4.9; lo script ricrea tutto in una macchina nuova |
-| 2026-12-22 | Emulatore Android 14 (API 34) `default` x86_64 su `ubuntu-latest`, con `reactivecircus/android-emulator-runner` | Accelerato con KVM; l'immagine senza app Google è più leggera (con `google_apis` il launcher si bloccava e copriva l'app) |
+| 2026-12-22 | Emulatore Android 11 (API 30) `default` x86_64 su `ubuntu-latest`, con `reactivecircus/android-emulator-runner` | È la versione di Android del telefono di destinazione; accelerato con KVM; l'immagine senza app Google è più leggera (con `google_apis` il launcher si bloccava e copriva l'app) |
 | 2026-12-22 | Le azioni di terze parti sono fissate al commit, il token dei workflow è di sola lettura | Un'etichetta può essere spostata su codice diverso, un commit no |
 | 2026-12-22 | `strumenti/controlla-segreti.sh` gira prima di ogni push; le parole personali vietate stanno in `.git/info/parole-vietate`, fuori dal repository | Un elenco pubblico delle parole da nascondere le rivelerebbe |
 | 2026-12-22 | Le prove partono con un push su `main` che tocca l'app o gli script | Dalla sessione cloud non si possono avviare workflow a mano, e così non girano quando cambia solo la documentazione |
 | 2026-12-22 | Nella cache di GitHub librerie e risultati di compilazione sono separati e salvati prima della prova | Restano utili anche se la prova fallisce; la compilazione scende da 5 minuti a 30 secondi |
 | 2026-12-22 | I commit usano il nome utente GitHub e l'indirizzo noreply | Non aggiunge altri dati personali alla cronologia pubblica |
+| 2026-12-22 | (scelta del proprietario) Food You API sostituisce l'originale nell'uso quotidiano: un solo diario, modificabile sia a mano nell'app sia da Claude | Le due strade devono vedere sempre gli stessi dati; quelli esistenti si importano una volta nella Parte B |
+| 2026-12-22 | (scelta del proprietario) Su Cloudflare si copia tutto il diario, in un database D1 con giurisdizione `eu` | Claude può rispondere anche sui mesi passati; la giurisdizione si sceglie solo alla creazione |
+| 2026-12-22 | (scelta del proprietario) La cronologia git non si riscrive per il nome nei primi commit | Era già nel commit iniziale; da ora si usa solo il nome utente |
 
 ## Unire un aggiornamento futuro di Food You
 

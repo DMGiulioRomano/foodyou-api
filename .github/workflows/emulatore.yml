@@ -21,7 +21,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  API_LEVEL: '34'
+  API_LEVEL: '30' # Android 11, la versione del telefono di destinazione
   ANDROID_TARGET: default
   ANDROID_ARCH: x86_64
 
