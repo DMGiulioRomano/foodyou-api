@@ -33,7 +33,7 @@ indirizzo email	\b[A-Za-z0-9._%+-]+@(?!users\.noreply\.github\.com|anthropic\.co
 R
 )"
 
-trovati=0
+trovati=0 ultimo="" uguale=no
 segnala() { printf 'BLOCCATO  %s  commit %s  %s\n' "$1" "${2:0:9}" "$3" >&2; trovati=1; }
 
 vietate="$(git rev-parse --git-path info/parole-vietate)"
@@ -55,7 +55,13 @@ for c in "${commit[@]}"; do
         | { grep -vE '\.(env|vars)\.esempio$' || true; } | sed 's/$/\tFILE_VIETATO/'
     else
       git show --format= --no-ext-diff --cc --unified=0 --text "$c" \
-        | awk '/^\+\+\+ /{f=substr($0,7);next} /^\+\+/{print f "\t" substr($0,3)}'
+        | awk '/^\+\+\+ /{f=substr($0,7);next} /^\+\+/{print f "\t" substr($0,3)}' \
+        | while IFS=$'\t' read -r f riga; do
+            # git subtree sposta i file originali sotto app/: se il contenuto è identico, è già pubblico.
+            [ "$f" = "$ultimo" ] || { ultimo="$f"; uguale=no
+              [ -z "$originale" ] || [ "$(git rev-parse -q --verify "$c:$f" || true)" != "$(git rev-parse -q --verify "$originale:${f#app/}" || echo -)" ] || uguale=si; }
+            [ "$uguale" = si ] || printf '%s\t%s\n' "$f" "$riga"
+          done
     fi; } > "$tmp"
   while IFS= read -r f; do segnala "tipo di file che non deve stare qui" "$c" "$f"; done \
     < <(awk -F'\t' '$2=="FILE_VIETATO"{print $1}' "$tmp")

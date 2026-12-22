@@ -4,7 +4,7 @@
 
 L'obiettivo è leggere e aggiornare il proprio diario parlando con Claude dal telefono.
 
-> Lavori in corso. Cosa funziona davvero, e cosa non è ancora stato provato, è scritto in [STATO.md](STATO.md).
+> Cosa funziona davvero, e cosa non è ancora stato provato, è scritto in [STATO.md](STATO.md).
 
 ## Com'è fatto
 
