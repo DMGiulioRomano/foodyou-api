@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Prima di ogni push: solo verso il mio repository e senza segreti.
+set -euo pipefail
+case "$2" in
+  *[/:]DMGiulioRomano/foodyou-api|*[/:]DMGiulioRomano/foodyou-api.git) ;;
+  *) echo "Push fermato: destinazione diversa dal mio repository." >&2; exit 1 ;;
+esac
+exec "$(git rev-parse --show-toplevel)/strumenti/controlla-segreti.sh"

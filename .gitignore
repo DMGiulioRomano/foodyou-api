@@ -1,0 +1,18 @@
+# Prove, segreti e file della macchina: mai nel repository
+/prove/
+.env
+.env.*
+!.env.esempio
+.dev.vars
+.dev.vars.*
+!.dev.vars.esempio
+*.keystore
+*.jks
+*.p12
+*.pem
+*.apk
+*.aab
+local.properties
+node_modules/
+.wrangler/
+.DS_Store
