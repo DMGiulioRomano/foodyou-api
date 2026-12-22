@@ -17,6 +17,22 @@ Una riga per scelta, con il motivo. Le più recenti in fondo.
 | 2026-12-22 | (scelta del proprietario) Food You API sostituisce l'originale nell'uso quotidiano: un solo diario, modificabile sia a mano nell'app sia da Claude | Le due strade devono vedere sempre gli stessi dati; quelli esistenti si importano una volta nella Parte B |
 | 2026-12-22 | (scelta del proprietario) Su Cloudflare si copia tutto il diario, in un database D1 con giurisdizione `eu` | Claude può rispondere anche sui mesi passati; la giurisdizione si sceglie solo alla creazione |
 | 2026-12-22 | (scelta del proprietario) La cronologia git non si riscrive per il nome nei primi commit | Era già nel commit iniziale; da ora si usa solo il nome utente |
+| 2026-12-22 | Server senza librerie in esecuzione: OAuth, MCP e validazione sono scritti nel repository e provati con i client MCP ufficiali | Meno codice di altri accanto al diario e poco tempo di CPU (limite 10 ms per richiesta) |
+| 2026-12-22 | Il server parla sia il protocollo MCP classico sia quello del 2026-07-28 | Claude può usare l'uno o l'altro durante il passaggio |
+| 2026-12-22 | Registrazione del client con CIMD, con ripiego su DCR; il documento CIMD si scarica solo in HTTPS e con limiti di tempo e dimensione | È la strada preferita da Claude; il ripiego serve se cambia |
+| 2026-12-22 | Un token di rinnovo riusato chiude tutto quell'accesso | Se qualcuno lo copia, il furto si scopre al primo uso |
+| 2026-12-22 | Cambiare il codice di accesso revoca Claude e telefono | Il codice è l'unica cosa da cambiare in caso di dubbio |
+| 2026-12-22 | Lo stesso comando ripetuto entro 10 minuti non viene accodato due volte, salvo `ripeti: true` | Se la risposta si perde, Claude ritenta: senza questo si avrebbero doppioni |
+| 2026-12-22 | «Una sola volta»: la tabella `ClaudeComando` sta nel database dell'app ma fuori da Room, e si scrive nella stessa transazione della modifica | O restano entrambe o nessuna, in qualunque punto si interrompa l'app; l'identityHash e `user_version` non cambiano |
+| 2026-12-22 | Gli obiettivi stanno in DataStore: l'identificativo del comando si scrive insieme agli obiettivi | Stessa garanzia dove la transazione del database non arriva |
+| 2026-12-22 | La copia sul server è fatta di documenti (un giorno, un prodotto, una ricetta) con impronta; si inviano solo quelli cambiati | Poche scritture al giorno e letture già pronte per Claude |
+| 2026-12-22 | Prima di ogni gruppo di comandi l'app salva il database con `VACUUM INTO` e tiene gli ultimi 5 backup; il ripristino avviene all'avvio, prima di aprire il database | La copia è coerente anche con dati ancora nel file `-wal`, e non si sostituisce un database in uso |
+| 2026-12-22 | CSV scritto e letto da codice proprio secondo RFC 4180, con le stesse colonne dell'app | L'esportazione originale non raddoppia le virgolette e perde i dati al ritorno |
+| 2026-12-22 | La schermata Claude dell'app è solo in italiano | È una versione per una persona; il resto dell'app conserva le sue lingue |
+| 2026-12-22 | L'app ha identificativo `io.github.dmgiulioromano.foodyouapi`, nome «Food You API» e icona propria | Convive con l'originale durante il passaggio e non si confonde con essa |
+| 2026-12-22 | Traffico in chiaro permesso solo verso `localhost` | Serve alle prove; verso il server vero solo HTTPS |
+| 2026-12-22 | La build che esegue codice di terzi non vede la chiave di firma: l'APK si firma in un passaggio separato | Un plugin compromesso non può rubarla |
+| 2026-12-22 | Le prove del server usano `node:test` e Miniflare, non il plugin di Vitest | Meno dipendenze; lo stesso motore di Cloudflare |
 
 ## Unire un aggiornamento futuro di Food You
 

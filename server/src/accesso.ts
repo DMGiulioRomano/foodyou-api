@@ -400,9 +400,9 @@ export async function paginaGestione(richiesta: Request, env: Env, url: URL): Pr
       ]);
       const testo = testoHtml(`foodyou-api:1:${codice}@${url.origin}`);
       collegamento = `<section><h2>Inquadra questo codice</h2>
-<p>Nell'app Food You API: Impostazioni, Claude, <strong>Scansiona il codice QR</strong>. Vale 10 minuti e una volta sola.</p>
+<p>Nell'app Food You API: Impostazioni, Claude, <strong>Inquadra il codice</strong>. Vale 10 minuti e una volta sola.</p>
 <div id="qr" data-testo="${testo}"></div>
-<p>Se stai già usando il telefono, copia questo testo e premi <strong>Incolla il codice</strong> nell'app:</p>
+<p>Se stai già usando il telefono, copia questo testo e premi <strong>Incolla</strong> nell'app:</p>
 <textarea id="testo" readonly rows="3">${testo}</textarea>
 <script src="/qrcode.js"></script><script src="/gestione.js"></script></section>`;
       break;

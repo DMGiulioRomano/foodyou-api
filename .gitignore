@@ -15,5 +15,6 @@
 local.properties
 node_modules/
 .wrangler/
+server/wrangler.personale.jsonc
 .DS_Store
 __pycache__/

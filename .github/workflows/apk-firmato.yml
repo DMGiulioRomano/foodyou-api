@@ -1,0 +1,49 @@
+# Crea l'APK da installare sul telefono, firmato con la chiave personale (Parte B).
+# Parte solo a mano e solo da main. La chiave si vede soltanto nel passaggio della firma: la
+# compilazione, che esegue codice di terzi, usa una chiave di prova che poi viene sostituita.
+# L'APK è pubblico come il resto: non contiene chiavi, indirizzi o dati.
+name: APK firmato
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apk-firmato
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Scarica il codice
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Prepara Java 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Prova e compila l'app
+        run: strumenti/compila-release.sh
+
+      - name: Firma con la chiave personale
+        env:
+          FIRMA_BASE64: ${{ secrets.FIRMA_BASE64 }}
+          FIRMA_PASSWORD: ${{ secrets.FIRMA_PASSWORD }}
+        run: strumenti/firma-apk.sh
+
+      - name: Salva l'APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: food-you-api
+          path: prove/food-you-api.apk
+          if-no-files-found: error
+          retention-days: 3

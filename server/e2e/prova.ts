@@ -3,13 +3,14 @@
 import { execFileSync, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { appendFileSync, createWriteStream, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { createServer, request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as attendi } from "node:timers/promises";
+import { Worker } from "node:worker_threads";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { chiama as chiamaCon, codiceTelefono, collegaClaude, gestione } from "../test/aiuti.ts";
+import { GUASTI } from "./mediatore.ts";
 
 const radice = new URL("../..", import.meta.url).pathname;
 const prove = join(radice, "prove");
@@ -54,17 +55,26 @@ const attivita = shell(`cmd package resolve-activity --brief -c android.intent.c
 const apri = () => shell(`am start -W -n ${attivita}`);
 const riduci = () => shell("input keyevent KEYCODE_HOME");
 
-/** Tocca un testo; se non si vede, scorre verso il basso. */
-function tocca(regex: string) {
-  for (let i = 0; i < 6; i++) {
+/** Aspetta un testo; se non si vede, torna in cima e scorre tutta la schermata. */
+function vedi(regex: string, secondi = 8): string {
+  try {
+    return schermo("aspetta", regex, String(secondi));
+  } catch {
+    for (let i = 0; i < 3; i++) shell("input swipe 540 700 540 2000 150");
+  }
+  for (let i = 0; ; i++) {
     try {
-      return schermo("tocca", regex, i === 0 ? "20" : "4");
+      return schermo("aspetta", regex, "3");
     } catch (e) {
-      if (i === 5) throw e;
-      shell("input swipe 540 1700 540 1000 400");
+      if (i === 8) throw e;
+      shell("input swipe 540 1700 540 900 400");
     }
   }
 }
+const tocca = (regex: string) => {
+  vedi(regex);
+  return schermo("tocca", regex, "10");
+};
 
 /** Legge il database vero dell'app, compreso ciò che è ancora nel file -wal. */
 function database<T>(leggi: (db: DatabaseSync) => T): T {
@@ -90,44 +100,23 @@ const conta = (sql: string, ...v: (string | number)[]) => database((db) => Numbe
 
 // ---------------------------------------------------------------- rete tra telefono e server
 
-type Guasto = "niente" | "spenta" | "uccidi prima della conferma" | "uccidi dopo la conferma" | "uccidi mentre applica";
-let guasto: Guasto = "niente";
-let ritardo = 0;
-const viste: string[] = [];
-const mediatore = createServer((domanda, risposta) => {
-  const pezzi: Buffer[] = [];
-  domanda.on("data", (p: Buffer) => pezzi.push(p));
-  domanda.on("end", () => {
-    const percorso = domanda.url!.split("?")[0]!;
-    viste.push(percorso);
-    if (guasto === "spenta") return void domanda.socket.destroy();
-    if (guasto === "uccidi prima della conferma" && percorso === "/app/conferma") {
-      guasto = "niente";
-      uccidi();
-      return void domanda.socket.destroy();
-    }
-    const inoltro = request({ port: PORTA, host: "127.0.0.1", method: domanda.method, path: domanda.url, headers: domanda.headers }, (r) => {
-      const corpo: Buffer[] = [];
-      r.on("data", (p: Buffer) => corpo.push(p));
-      r.on("end", () => {
-        const testo = Buffer.concat(corpo);
-        if (guasto === "uccidi dopo la conferma" && percorso === "/app/conferma") {
-          guasto = "niente";
-          uccidi();
-          return void domanda.socket.destroy();
-        }
-        if (guasto === "uccidi mentre applica" && percorso === "/app/comandi" && testo.includes('"strumento"')) {
-          guasto = "niente";
-          const p = pid();
-          setTimeout(() => provaShell(`kill -9 ${p}`), ritardo);
-        }
-        risposta.writeHead(r.statusCode!, { ...r.headers, "content-length": testo.length }).end(testo);
-      });
-    });
-    inoltro.on("error", () => domanda.socket.destroy());
-    inoltro.end(Buffer.concat(pezzi));
-  });
-});
+type Guasto = (typeof GUASTI)[number];
+const comandi = new Int32Array(new SharedArrayBuffer(12)); // guasto, ritardo, richieste viste
+const rete = {
+  get guasto(): Guasto {
+    return GUASTI[Atomics.load(comandi, 0)]!;
+  },
+  set guasto(g: Guasto) {
+    Atomics.store(comandi, 0, GUASTI.indexOf(g));
+  },
+  set ritardo(ms: number) {
+    Atomics.store(comandi, 1, ms);
+  },
+  get richieste() {
+    return Atomics.load(comandi, 2);
+  },
+};
+const mediatore = new Worker(new URL("./mediatore.ts", import.meta.url), { workerData: { comandi, da: PORTA_TELEFONO, a: PORTA, pacchetto: PACCHETTO } });
 
 // ---------------------------------------------------------------- server
 
@@ -150,7 +139,7 @@ for (let i = 0; ; i++) {
   if (i > 60) throw new Error("wrangler dev non parte");
   await attendi(1000);
 }
-await new Promise<void>((ok) => mediatore.listen(PORTA_TELEFONO, "127.0.0.1", ok));
+await new Promise((ok) => mediatore.once("message", ok));
 
 // ---------------------------------------------------------------- Claude
 
@@ -207,7 +196,7 @@ async function prova(nome: string, fai: () => Promise<string | void>) {
     scrivi(`OK      ${nome}${nota ? ` — ${nota}` : ""} (${((Date.now() - inizio) / 1000).toFixed(1)} s)`);
   } catch (e) {
     falliti++;
-    guasto = "niente";
+    rete.guasto = "niente";
     scrivi(`ERRORE  ${nome}: ${(e as Error).message.slice(0, 1500)}`);
     try {
       scatta(`errore-${falliti}`);
@@ -244,7 +233,7 @@ try {
     }
     schermo("aspetta", "^Ultima sincronizzazione: (?!mai)", "60");
     scatta("03-collegato");
-    return `${viste.length} richieste dal telefono`;
+    return `${rete.richieste} richieste dal telefono`;
   });
   pretendi(falliti === 0, "senza collegamento il resto non si può provare");
 
@@ -292,7 +281,7 @@ try {
       ],
     });
     const prima = await giorno();
-    pretendi(JSON.stringify(prima.in_attesa ?? prima).includes(id), "la lettura non elenca il comando in attesa");
+    pretendi(prima.comandi_in_attesa.some((c: any) => c.id === id), "la lettura non elenca il comando in attesa");
     pretendi(!tutteLeVoci(prima).some((v) => v.nome === "Pollo brasato ai porri"), "risulta già nel diario prima di essere applicato");
     const [s] = await applica([id]);
     uguali(s!.stato, "applicato", JSON.stringify(s!.esito));
@@ -303,7 +292,7 @@ try {
     uguali(conta("SELECT count(*) FROM MeasurementSuggestion"), suggerimenti + 2, "suggerimenti di quantità");
     shell("input keyevent KEYCODE_BACK");
     shell("input keyevent KEYCODE_BACK");
-    schermo("aspetta", "^Pollo brasato ai porri$", "30");
+    vedi("^Pollo brasato ai porri$");
     scatta("04-pranzo-registrato-da-claude");
   });
 
@@ -314,7 +303,7 @@ try {
     uguali([v.quantita, v.unita, v.pasto], [2, "porzione", "Cena"], "voce modificata");
     const g = tutteLeVoci(await giorno()).find((x) => x.nome.startsWith("Gelato"));
     await esegui("modifica_voce", { voce: g.riferimento, nome: g.nome, manuale: { nome: "Gelato piccolo", nutrienti: { energia_kcal: 120 } } });
-    schermo("aspetta", "^Gelato piccolo$", "30");
+    vedi("^Gelato piccolo$");
     scatta("05-voci-modificate");
     await esegui("elimina_voce", { voce: g.riferimento, nome: "Gelato piccolo" });
     pretendi(!tutteLeVoci(await giorno()).some((x) => x.nome.startsWith("Gelato")), "la voce c'è ancora");
@@ -333,7 +322,7 @@ try {
     provati.add("crea_prodotto").add("crea_ricetta");
     const letta = (await leggi("leggi_ricetta", { ricetta: "Focaccia · perché sì" })).dati.ricetta;
     uguali([letta.porzioni, letta.nota, letta.ingredienti.length], [4, "Prima riga\nSeconda «riga»", 3], "ricetta");
-    schermo("aspetta", "^Focaccia · perché sì$", "30");
+    vedi("^Focaccia · perché sì$");
     scatta("06-ricetta-creata-da-claude");
   });
 
@@ -366,7 +355,7 @@ try {
     const [x, y, z] = await applica([a.id, b.id, c.id]);
     uguali([x!.stato, x!.esito.codice, y!.stato, y!.esito.codice, z!.stato], ["rifiutato", "voce_inesistente", "rifiutato", "voce_inesistente", "applicato"], "esiti");
     pretendi(pid(), "l'app si è chiusa");
-    schermo("aspetta", "^Dopo l'errore$", "30");
+    vedi("^Dopo l'errore$");
     return x!.esito.messaggio;
   });
 
@@ -403,7 +392,7 @@ try {
     uguali(conta("SELECT count(*) FROM Product"), prodotti, "prodotti dopo la reimportazione");
     uguali(await esporta(), csv, "seconda esportazione");
     e = await esegui("importa_csv", { csv: 'Name,Brand,Note,Energy (kcal)\n"Pâté ""speciale"", ricco",L\'Àncora,"riga 1\nriga 2 «è»",310\nAcqua frizzante,,,0\n,Senza nome,,1\n' });
-    uguali(e.righe.map((r: any) => r.esito), ["aggiunto", "errore", "errore"].map((x, i) => (i === 1 ? "saltato" : x)), "esito riga per riga");
+    uguali(e.righe.map((r: any) => r.esito), ["aggiunto", "saltato", "errore"], "esito riga per riga");
     const p = database((db) => db.prepare("SELECT name, brand, note, energy FROM Product ORDER BY id DESC LIMIT 1").get()) as any;
     uguali({ ...p }, { name: 'Pâté "speciale", ricco', brand: "L'Àncora", note: "riga 1\nriga 2 «è»", energy: 310 }, "prodotto importato");
     return `${prodotti} prodotti esportati e reimportati`;
@@ -418,20 +407,24 @@ try {
       const grande = await manda("importa_csv", { csv: `Name,Energy (kcal)\n${righe}` });
       const voci = await manda("aggiungi_al_diario", { voci: [1, 2, 3].map((n) => ({ pasto: "Cena", manuale: { nome: `${nome}.${n}`, nutrienti: { energia_kcal: n } } })) });
       riduci();
-      ritardo = ms;
-      guasto = tipo;
+      rete.ritardo = ms;
+      rete.guasto = tipo;
+      const processo = pid();
       apri();
-      for (let s = 0; guasto !== "niente"; s++) {
+      for (let s = 0; rete.guasto !== "spenta"; s++) {
         pretendi(s < 60, `il guasto "${tipo}" non è scattato`);
         await attendi(500);
       }
-      await attendi(1500);
-      uguali(pid(), "", `processo dopo "${tipo}"`);
+      await attendi(1000);
+      pretendi(!pid().split(" ").includes(processo), `il processo è sopravvissuto a "${tipo}"`);
       const scritte = [conta("SELECT count(*) FROM Product WHERE name LIKE ?", `Lotto ${i} riga %`), conta("SELECT count(*) FROM ManualDiaryEntry WHERE name LIKE ?", `${nome}.%`)];
       pretendi([0, 150].includes(scritte[0]!) && [0, 3].includes(scritte[1]!), `modifica a metà: ${scritte.join(" e ")}`);
-      if (tipo !== "uccidi mentre applica") uguali(scritte, [150, 3], "scritto prima dell'interruzione");
-      const inCoda = tipo === "uccidi dopo la conferma" ? "applicato" : "in_coda";
-      uguali((await stato(voci.id)).stato, inCoda, "stato sul server dopo l'interruzione");
+      if (tipo !== "uccidi mentre applica") {
+        uguali(scritte, [150, 3], "scritto prima dell'interruzione");
+        uguali((await stato(voci.id)).stato, tipo === "uccidi dopo la conferma" ? "applicato" : "in_coda", "stato sul server dopo l'interruzione");
+      }
+      shell(`am force-stop ${PACCHETTO}`);
+      rete.guasto = "niente";
       for (const s of await applica([grande.id, voci.id], apri)) uguali(s.stato, "applicato", JSON.stringify(s.esito));
       uguali(
         [conta("SELECT count(*) FROM Product WHERE name LIKE ?", `Lotto ${i} riga %`), conta("SELECT count(*) FROM ManualDiaryEntry WHERE name LIKE ?", `${nome}.%`)],
@@ -444,7 +437,7 @@ try {
   });
 
   await prova("una modifica fatta a mano nell'app arriva a Claude da sola", async () => {
-    schermo("aspetta", "^Dopo l'errore$", "60");
+    vedi("^Dopo l'errore$");
     tocca("^Dopo l'errore$");
     tocca("^Delete entry$");
     scatta("08-elimino-a-mano");
@@ -456,7 +449,7 @@ try {
   });
 
   await prova("senza server l'app funziona e poi recupera in background, da chiusa", async () => {
-    guasto = "spenta";
+    rete.guasto = "spenta";
     const { id } = await manda("aggiungi_al_diario", { voci: [{ pasto: "Colazione", manuale: { nome: "Arrivata da sola", nutrienti: { energia_kcal: 77 } } }] });
     riduci();
     apri();
@@ -467,7 +460,7 @@ try {
     riduci();
     await attendi(3000);
     uccidi();
-    guasto = "niente";
+    rete.guasto = "niente";
     const inizio = Date.now();
     uguali((await attesa(id, 300)).stato, "applicato", "comando applicato da WorkManager");
     pretendi(!shell("dumpsys activity activities").split("\n").some((r) => /mResumedActivity|ResumedActivity:/.test(r) && r.includes(PACCHETTO)), "l'app era aperta");
@@ -476,13 +469,13 @@ try {
 
   await prova("schermata Claude: ultimi comandi, Sincronizza ora, backup e ripristino", async () => {
     apri();
-    schermo("aspetta", "^Arrivata da sola$", "60");
+    vedi("^Arrivata da sola$");
     tocca("^Go to settings$");
     tocca("^Claude$");
     const { id } = await manda("aggiungi_al_diario", { voci: [{ pasto: "Colazione", manuale: { nome: "Prima del ripristino", nutrienti: { energia_kcal: 1 } } }] });
     tocca("^Sincronizza ora$");
     uguali((await attesa(id)).stato, "applicato", "comando");
-    schermo("aspetta", "^Aggiunta 1 voce al diario.$", "20");
+    vedi("^Aggiunta 1 voce al diario.$");
     scatta("09-ultimi-comandi");
     const righe = conta("SELECT count(*) FROM ManualDiaryEntry");
     uguali(shell(`ls ${DATI}/no_backup/claude/backup`).split("\n").filter((f) => f.trim().endsWith(".db")).length, 5, "backup conservati");
@@ -574,7 +567,7 @@ try {
   falliti++;
   scrivi(`ERRORE  ${(e as Error).message}`);
 } finally {
-  mediatore.close();
+  await mediatore.terminate();
   process.kill(-serverVero.pid!);
 }
 scrivi(falliti ? `PROVA FALLITA: ${falliti} errori` : "PROVA COMPLETA RIUSCITA");
