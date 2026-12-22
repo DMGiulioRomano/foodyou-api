@@ -3,6 +3,7 @@ package com.maksimowiczm.foodyou.claude
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.maksimowiczm.foodyou.common.infrastructure.room.FoodSourceType
 import com.maksimowiczm.foodyou.food.domain.entity.FoodId
 import com.maksimowiczm.foodyou.fooddiary.domain.event.FoodDiaryEntryCreatedEvent
 import com.maksimowiczm.foodyou.goals.domain.entity.MacronutrientGoal
@@ -211,11 +212,12 @@ class ComandiTest {
         esegui("imposta_obiettivi", """{"giorni":["sabato"],"grammi":{"proteine_g":150,"carboidrati_g":200,"grassi_g":60}}""")
         s = banco.obiettivi.observeWeeklyGoals().first()
         assertEquals(true, s.useSeparateGoals)
-        assertEquals(MacronutrientGoal.Manual(1800.0, 150.0, 60.0, 200.0), s.saturday.macronutrientGoal)
+        // 150*4 + 200*4 + 60*9: come nella schermata dell'app, l'energia segue i grammi.
+        assertEquals(MacronutrientGoal.Manual(1940.0, 150.0, 60.0, 200.0), s.saturday.macronutrientGoal)
         assertIs<MacronutrientGoal.Distribution>(s.monday.macronutrientGoal)
         esegui("imposta_obiettivi", """{"percentuali":{"proteine":30,"carboidrati":40,"grassi":30}}""")
         s = banco.obiettivi.observeWeeklyGoals().first()
-        assertEquals(135.0, s.saturday.macronutrientGoal.proteinsGrams)
+        assertEquals(145.5, s.saturday.macronutrientGoal.proteinsGrams)
         assertEquals("percentuali", server.json("obiettivi", "obiettivi")!!["giorni"]!!.jsonObject["sabato"]!!.jsonObject.testo("tipo"))
         // App chiusa dopo aver scritto gli obiettivi e prima del registro: la ripetizione non cambia nulla.
         val id = server.accoda("imposta_obiettivi", """{"energia_kcal":2500}""")
@@ -260,5 +262,48 @@ class ComandiTest {
         server.guasto = "prima di conferma"
         assertEquals(Risultato.DaRiprovare, banco.sincronizzatore.sincronizza())
         assertTrue(banco.righeDiLog.none { "Segreto" in it || "Riso" in it || "codice" in it }, banco.righeDiLog.toString())
+    }
+
+    @Test
+    fun una_ricetta_rimasta_senza_ingredienti_viene_rifiutata_e_non_blocca_l_app() = runBlocking {
+        esegui("crea_prodotto", """{"nome":"Uovo","nutrienti":{"energia_kcal":140}}""")
+        esegui("crea_ricetta", """{"nome":"Uovo sodo","porzioni":1,"ingredienti":[{"cibo":"prodotto:3","quantita":50,"unita":"g"}]}""")
+        esegui("crea_ricetta", """{"nome":"Piatto unico","porzioni":1,"ingredienti":[{"cibo":"ricetta:2","quantita":1,"unita":"porzione"},{"cibo":"prodotto:1","quantita":80,"unita":"g"}]}""")
+        // Eliminato a mano nell'app: il database toglie da solo l'ingrediente dalla ricetta.
+        banco.database.productDao.deleteProduct(banco.database.productDao.observeProduct(3).first()!!)
+        for (ricetta in listOf("ricetta:2", "ricetta:3")) {
+            rifiutato("aggiungi_al_diario", """{"voci":[{"data":"2026-01-18","pasto":1,"cibo":"$ricetta","quantita":1,"unita":"porzione"}]}""", "ricetta_vuota")
+            rifiutato("modifica_ricetta", """{"ricetta":"$ricetta","porzioni":2}""", "ricetta_vuota")
+        }
+        assertEquals("applicato", esegui("aggiungi_al_diario", """{"voci":[{"data":"2026-01-18","pasto":1,"cibo":"ricetta:1","quantita":1,"unita":"porzione"}]}""").stato)
+    }
+
+    @Test
+    fun obiettivi_in_grammi_ed_energia_restano_coerenti() = runBlocking {
+        suspend fun macro() = banco.obiettivi.observeWeeklyGoals().first().monday.macronutrientGoal
+        esegui("imposta_obiettivi", """{"grammi":{"proteine_g":100,"carboidrati_g":150,"grassi_g":50}}""")
+        assertEquals(MacronutrientGoal.Manual(1450.0, 100.0, 50.0, 150.0), macro())
+        val v = esegui("imposta_obiettivi", """{"energia_kcal":2900}""")
+        assertContains(v.esito!!.testo("messaggio")!!, "riproporzionati")
+        assertEquals(MacronutrientGoal.Manual(2900.0, 200.0, 100.0, 300.0), macro())
+        rifiutato("imposta_obiettivi", """{"energia_kcal":2000,"grammi":{"proteine_g":100,"carboidrati_g":150,"grassi_g":50}}""", "non_valido")
+        assertEquals(2900.0, macro().energyKcal)
+    }
+
+    @Test
+    fun non_si_toglie_il_peso_della_porzione_usato_da_una_ricetta() = runBlocking {
+        esegui("crea_ricetta", """{"nome":"Risotto","porzioni":2,"ingredienti":[{"cibo":"prodotto:1","quantita":2,"unita":"porzione"}]}""")
+        rifiutato("modifica_prodotto", """{"prodotto":"prodotto:1","peso_porzione":null}""", "non_valido")
+        assertEquals("applicato", esegui("modifica_prodotto", """{"prodotto":"prodotto:1","peso_porzione":90,"peso_confezione":null}""").stato)
+        assertEquals(180.0, server.json("ricetta", "2")!!.numero("peso_confezione"))
+    }
+
+    @Test
+    fun un_prodotto_solo_scaricato_non_conta_come_gia_presente() = runBlocking {
+        banco.database.productDao.insertProduct(
+            banco.database.productDao.observeProduct(1).first()!!.copy(id = 0, name = "Biscotti", sourceType = FoodSourceType.OpenFoodFacts)
+        )
+        assertEquals("applicato", esegui("crea_prodotto", """{"nome":"Biscotti","marca":"Caffè Àncora","codice_a_barre":"800123","nutrienti":{"energia_kcal":450}}""").stato)
+        rifiutato("crea_prodotto", """{"nome":"Biscotti","marca":"Caffè Àncora","codice_a_barre":"800123","nutrienti":{"energia_kcal":450}}""", "gia_presente")
     }
 }

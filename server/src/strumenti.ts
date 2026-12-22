@@ -150,10 +150,18 @@ function fusoValido(fuso: string | undefined): string {
   }
 }
 
+/** Crearne uno costa molto più che usarlo, e la CPU per richiesta è limitata. */
+const formati = new Map<string, Intl.DateTimeFormat>();
+
 /** "2026-12-22 14:05" nel fuso orario del telefono. */
 function oraLocale(secondi: number, fuso: string): string {
-  return new Intl.DateTimeFormat("sv-SE", { timeZone: fuso, dateStyle: "short", timeStyle: "short" })
-    .format(new Date(secondi * 1000));
+  let formato = formati.get(fuso);
+  if (!formato) {
+    formato = new Intl.DateTimeFormat("sv-SE", { timeZone: fuso, dateStyle: "short", timeStyle: "short" });
+    formati.clear();
+    formati.set(fuso, formato);
+  }
+  return formato.format(new Date(secondi * 1000));
 }
 
 function dataVera(testo: unknown, fuso: string): string {
@@ -198,6 +206,7 @@ interface DaAccodare {
   strumento: string;
   argomenti: Record<string, unknown>;
   riassunto: string;
+  /** Solo per i comandi che, ripetuti, aggiungerebbero due volte. */
   ripeti?: boolean;
   avvisi?: string[];
   extra?: (id: string) => Record<string, unknown>;
@@ -214,16 +223,23 @@ async function accoda(env: Env, contesto: Contesto, c: DaAccodare): Promise<stri
   // Controllo e inserimento in una sola istruzione: due invii insieme non creano doppioni.
   const inserito = await env.DB.prepare(
     `INSERT INTO comandi (id, strumento, argomenti, riassunto, impronta, epoca, creato)
-     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7 WHERE ?8 OR NOT EXISTS (
-       SELECT 1 FROM comandi WHERE impronta = ?5 AND creato > ?7 - 600 AND stato <> 'rifiutato')`,
-  ).bind(id, c.strumento, argomenti, c.riassunto, impronta, contesto.epoca, ora, c.ripeti ? 1 : 0).run();
+     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7 WHERE ?8 = 'ripeti' OR NOT EXISTS (
+       SELECT 1 FROM comandi WHERE impronta = ?5 AND creato > ?7 - 600 AND stato <> 'rifiutato'
+         AND (?8 = 'aggiunge' OR (stato = 'in_coda' AND seq = (SELECT max(seq) FROM comandi))))`,
+  ).bind(
+    id, c.strumento, argomenti, c.riassunto, impronta, contesto.epoca, ora,
+    // Gli altri comandi portano a uno stato preciso: "2 porzioni, poi 1, poi di nuovo 2" va eseguito tutto.
+    c.ripeti === undefined ? "imposta" : c.ripeti ? "ripeti" : "aggiunge",
+  ).run();
   if (inserito.meta.changes === 0) {
     const esistente = await env.DB.prepare(
       "SELECT id, stato FROM comandi WHERE impronta = ?1 AND stato <> 'rifiutato' ORDER BY seq DESC LIMIT 1",
     ).bind(impronta).first<{ id: string; stato: string }>();
     return [comeTesto({
       stato: esistente?.stato, id: esistente?.id, riassunto: c.riassunto, ...c.extra?.(esistente?.id ?? ""),
-      messaggio: "Un comando identico è già stato ricevuto negli ultimi 10 minuti: non l'ho aggiunto di nuovo. Se l'utente vuole davvero ripeterlo, invialo con ripeti: true.",
+      messaggio: c.ripeti === undefined
+        ? "Questo comando è già in coda: non l'ho aggiunto di nuovo."
+        : "Un comando identico è già stato ricevuto negli ultimi 10 minuti: non l'ho aggiunto di nuovo. Se l'utente vuole davvero ripeterlo, invialo con ripeti: true.",
     })];
   }
   return [comeTesto({
@@ -498,9 +514,19 @@ async function statoComandi(env: Env, a: Record<string, unknown>): Promise<strin
       id: c.id, strumento: c.strumento, riassunto: c.riassunto, stato: c.stato,
       inviato_alle: oraLocale(Number(c.creato), contesto.fuso),
       ...(c.concluso ? { concluso_alle: oraLocale(Number(c.concluso), contesto.fuso) } : {}),
-      ...(c.esito ? { esito: JSON.parse(String(c.esito)) } : {}),
+      ...(c.esito ? { esito: accorciaEsito(JSON.parse(String(c.esito))) } : {}),
     })),
   })];
+}
+
+const MASSIMO_RIGHE_ESITO = 500;
+
+/** Un CSV molto lungo darebbe una risposta che Claude non accetta: prima gli errori, poi il resto. */
+function accorciaEsito(esito: { righe?: { esito: string }[] }): unknown {
+  if (!esito.righe || esito.righe.length <= MASSIMO_RIGHE_ESITO) return esito;
+  const per = (x: string) => esito.righe!.filter((r) => r.esito === x);
+  const righe = [...per("errore"), ...per("saltato"), ...per("aggiunto")].slice(0, MASSIMO_RIGHE_ESITO);
+  return { ...esito, righe, righe_non_mostrate: esito.righe.length - righe.length };
 }
 
 // ---------------------------------------------------------------- scritture
@@ -768,6 +794,13 @@ async function impostaObiettivi(env: Env, a: Record<string, unknown>): Promise<s
     if (Math.abs(somma - 100) > 0.01) throw new ErroreUso(`Le percentuali devono fare 100: la somma è ${somma}.`);
   }
   if (!["energia_kcal", "grammi", "percentuali", "altri"].some((n) => a[n] !== undefined)) throw new ErroreUso("Indica almeno un obiettivo.");
+  if (a.grammi && a.energia_kcal !== undefined) {
+    const g = a.grammi as Record<string, number>;
+    const kcal = 4 * g.proteine_g! + 4 * g.carboidrati_g! + 9 * g.grassi_g!;
+    if (Math.abs(kcal - (a.energia_kcal as number)) > 5) {
+      throw new ErroreUso(`Quei grammi danno ${Math.round(kcal)} kcal, non ${a.energia_kcal as number}: indica solo i grammi, oppure energia e percentuali.`);
+    }
+  }
   const contesto = await leggiContesto(env);
   const parti = [
     ...(a.energia_kcal !== undefined ? [`energia ${a.energia_kcal as number} kcal`] : []),

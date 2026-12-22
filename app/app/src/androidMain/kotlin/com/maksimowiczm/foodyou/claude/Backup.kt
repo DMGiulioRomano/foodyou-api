@@ -98,7 +98,10 @@ internal class Backup(
             vero.parentFile?.mkdirs()
             // Se l'app muore qui in mezzo, il file pronto c'è ancora e si riparte da capo.
             listOf("-wal", "-shm", "-journal").forEach { File(vero.path + it).delete() }
-            check(pronto.renameTo(vero)) { "Impossibile completare il ripristino" }
+            if (!pronto.renameTo(vero)) {
+                pronto.copyTo(vero, overwrite = true)
+                pronto.delete()
+            }
         }
     }
 }

@@ -22,7 +22,7 @@ Una riga per scelta, con il motivo. Le più recenti in fondo.
 | 2026-12-22 | Registrazione del client con CIMD, con ripiego su DCR; il documento CIMD si scarica solo in HTTPS e con limiti di tempo e dimensione | È la strada preferita da Claude; il ripiego serve se cambia |
 | 2026-12-22 | Un token di rinnovo riusato chiude tutto quell'accesso | Se qualcuno lo copia, il furto si scopre al primo uso |
 | 2026-12-22 | Cambiare il codice di accesso revoca Claude e telefono | Il codice è l'unica cosa da cambiare in caso di dubbio |
-| 2026-12-22 | Lo stesso comando ripetuto entro 10 minuti non viene accodato due volte, salvo `ripeti: true` | Se la risposta si perde, Claude ritenta: senza questo si avrebbero doppioni |
+| 2026-12-22 | Aggiunte e import CSV ripetuti entro 10 minuti non vengono accodati due volte, salvo `ripeti: true`. Per gli altri comandi vale solo se l'identico è l'ultimo in coda | Se la risposta si perde, Claude ritenta: senza questo si avrebbero doppioni |
 | 2026-12-22 | «Una sola volta»: la tabella `ClaudeComando` sta nel database dell'app ma fuori da Room, e si scrive nella stessa transazione della modifica | O restano entrambe o nessuna, in qualunque punto si interrompa l'app; l'identityHash e `user_version` non cambiano |
 | 2026-12-22 | Gli obiettivi stanno in DataStore: l'identificativo del comando si scrive insieme agli obiettivi | Stessa garanzia dove la transazione del database non arriva |
 | 2026-12-22 | La copia sul server è fatta di documenti (un giorno, un prodotto, una ricetta) con impronta; si inviano solo quelli cambiati | Poche scritture al giorno e letture già pronte per Claude |
@@ -31,8 +31,10 @@ Una riga per scelta, con il motivo. Le più recenti in fondo.
 | 2026-12-22 | La schermata Claude dell'app è solo in italiano | È una versione per una persona; il resto dell'app conserva le sue lingue |
 | 2026-12-22 | L'app ha identificativo `io.github.dmgiulioromano.foodyouapi`, nome «Food You API» e icona propria | Convive con l'originale durante il passaggio e non si confonde con essa |
 | 2026-12-22 | Traffico in chiaro permesso solo verso `localhost` | Serve alle prove; verso il server vero solo HTTPS |
-| 2026-12-22 | La build che esegue codice di terzi non vede la chiave di firma: l'APK si firma in un passaggio separato | Un plugin compromesso non può rubarla |
+| 2026-12-22 | La build che esegue codice di terzi non vede la chiave di firma: l'APK si firma in un lavoro separato, su un altro computer | Un plugin compromesso non può rubarla |
 | 2026-12-22 | Le prove del server usano `node:test` e Miniflare, non il plugin di Vitest | Meno dipendenze; lo stesso motore di Cloudflare |
+| 2026-12-22 | «Già presente» confronta nome, marca e codice con i prodotti visibili da Claude, non l'origine esatta | Il CSV non contiene l'origine: con quel confronto, reimportare un prodotto scaricato creerebbe un doppione |
+| 2026-12-22 | Con i macronutrienti in grammi l'energia è la loro somma; cambiare solo l'energia li riproporziona | È così anche nella schermata degli obiettivi dell'app |
 
 ## Unire un aggiornamento futuro di Food You
 

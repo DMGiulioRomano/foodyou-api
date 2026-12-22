@@ -250,6 +250,27 @@ test("funziona anche con il client ufficiale di nuova generazione", async () => 
   }
 });
 
+test("riportare un valore com'era prima è un comando nuovo, non un doppione", async () => {
+  const voce = (quantita: number) => chiama("modifica_voce", { voce: "voce:33", nome: "Pollo brasato ai porri", quantita, unita: "porzione" });
+  const [a, b, c] = [await voce(1), await voce(2), await voce(1)];
+  assert.equal(new Set([a, b, c].map((x) => x!.dati.id)).size, 3);
+  assert.equal((await voce(1)).dati.id, c!.dati.id, "ritentato subito: è lo stesso");
+  const { comandi } = await t.comandi();
+  assert.deepEqual(comandi.map((x) => x.argomenti.quantita), [1, 2, 1]);
+  await svuota();
+  assert.notEqual((await voce(1)).dati.id, c!.dati.id, "già applicato: nel frattempo può essere cambiato a mano");
+  assert.match((await chiama("imposta_obiettivi", { energia_kcal: 2000, grammi: { proteine_g: 100, carboidrati_g: 150, grassi_g: 50 } })).testo, /1450 kcal/);
+  await svuota();
+});
+
+test("stato_comandi accorcia l'esito di un CSV molto lungo, errori per primi", async () => {
+  const { dati } = await chiama("importa_csv", { csv: "Name\nLungo" });
+  const righe = Array.from({ length: 2000 }, (_, i) => ({ riga: i + 2, nome: `P${i}`, esito: i === 1999 ? "errore" : "aggiunto", motivo: "" }));
+  await t.conferma([{ id: dati.id, stato: "applicato", esito: { messaggio: "fatto", righe } }]);
+  const { esito } = (await chiama("stato_comandi", { id: dati.id })).dati.comandi[0];
+  assert.deepEqual([esito.righe.length, esito.righe[0].esito, esito.righe_non_mostrate], [500, "errore", 1500]);
+});
+
 test("scollegare dall'app cancella la copia dal server", async () => {
   assert.equal((await t.richiesta("POST", "/app/scollega", {})).status, 200);
   assert.equal((await s.db.prepare("SELECT (SELECT count(*) FROM copia) + (SELECT count(*) FROM comandi) + (SELECT count(*) FROM telefono) AS n").first() as any).n, 0);

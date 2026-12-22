@@ -1,6 +1,6 @@
 # Crea l'APK da installare sul telefono, firmato con la chiave personale (Parte B).
-# Parte solo a mano e solo da main. La chiave si vede soltanto nel passaggio della firma: la
-# compilazione, che esegue codice di terzi, usa una chiave di prova che poi viene sostituita.
+# Parte solo a mano e solo da main. La compilazione, che esegue codice di terzi, usa una chiave di
+# prova; la firma vera avviene in un altro computer, che non compila nulla e vede solo l'APK.
 # L'APK è pubblico come il resto: non contiene chiavi, indirizzi o dati.
 name: APK firmato
 
@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  apk:
+  compila:
     if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -34,11 +34,38 @@ jobs:
       - name: Prova e compila l'app
         run: strumenti/compila-release.sh
 
+      - name: Passa l'APK alla firma
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: non-installare-chiave-di-prova
+          path: app/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  firma:
+    needs: compila
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read # per scaricare l'allegato del passaggio precedente
+    steps:
+      - name: Scarica il codice
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Recupera l'APK compilato
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name non-installare-chiave-di-prova --dir da-firmare
+
       - name: Firma con la chiave personale
         env:
           FIRMA_BASE64: ${{ secrets.FIRMA_BASE64 }}
           FIRMA_PASSWORD: ${{ secrets.FIRMA_PASSWORD }}
-        run: strumenti/firma-apk.sh
+        run: strumenti/firma-apk.sh da-firmare/app-release.apk
 
       - name: Salva l'APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

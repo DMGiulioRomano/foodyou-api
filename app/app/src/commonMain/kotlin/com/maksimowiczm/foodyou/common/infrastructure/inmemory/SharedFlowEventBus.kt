@@ -25,9 +25,9 @@ internal class SharedFlowEventBus(private val logger: Logger) : EventBus {
 
     override fun publish(integrationEvent: IntegrationEvent) {
         if (_events.tryEmit(integrationEvent)) {
-            logger.d(TAG) { "Published event: $integrationEvent" }
+            logger.d(TAG) { "Published event: ${integrationEvent::class.simpleName}" }
         } else {
-            logger.w(TAG) { "Failed to publish event: $integrationEvent" }
+            logger.w(TAG) { "Failed to publish event: ${integrationEvent::class.simpleName}" }
         }
     }
 

@@ -1,8 +1,15 @@
 #!/usr/bin/env bash
-# Prima di ogni push: solo verso il mio repository e senza segreti.
+# Prima di ogni push: solo verso il mio repository e senza segreti in ciò che viene davvero inviato.
 set -euo pipefail
 case "$2" in
   *[/:]DMGiulioRomano/foodyou-api|*[/:]DMGiulioRomano/foodyou-api.git) ;;
   *) echo "Push fermato: destinazione diversa dal mio repository." >&2; exit 1 ;;
 esac
-exec "$(git rev-parse --show-toplevel)/strumenti/controlla-segreti.sh"
+controlla="$(git rev-parse --show-toplevel)/strumenti/controlla-segreti.sh"
+fatti=" "
+while read -r _ locale _ _; do
+  case "$locale" in *[!0]*) ;; *) continue ;; esac # si cancella un ramo: non si invia nulla
+  case "$fatti" in *" $locale "*) continue ;; esac
+  "$controlla" "$locale" </dev/null
+  fatti="$fatti$locale "
+done

@@ -43,8 +43,20 @@ CI=1 w d1 migrations apply DB --remote -c "$config"
 echo "4/5 Pubblicazione…"
 segreti=""
 nuovo=si
-presenti="$(w secret list -c "$config" 2>/dev/null || true)" # al primo giro il server non esiste ancora
-case "$presenti" in *CODICE_ACCESSO*) [ "${1:-}" = "--nuovo-codice" ] || nuovo=no ;; esac
+if [ "${1:-}" != "--nuovo-codice" ]; then
+  if presenti="$(w secret list -c "$config" 2>&1)"; then
+    case "$presenti" in *CODICE_ACCESSO*) nuovo=no ;; esac
+  else
+    # Al primo giro il server non esiste ancora. Per ogni altro errore meglio fermarsi: un codice
+    # nuovo scollegherebbe telefono e Claude.
+    case "$presenti" in
+      *"not found"*|*"does not exist"*|*"doesn't exist"*|*10007*|*10090*) ;;
+      *) echo "Non riesco a leggere lo stato del server: riprova tra poco."
+         echo "Se è la prima pubblicazione e l'errore si ripete, usa: bash strumenti/pubblica-server.sh --nuovo-codice"
+         exit 1 ;;
+    esac
+  fi
+fi
 if [ "$nuovo" = si ]; then
   segreti="$(mktemp)"
   trap 'rm -f "$segreti"' EXIT

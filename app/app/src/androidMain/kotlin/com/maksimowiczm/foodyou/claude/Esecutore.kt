@@ -6,6 +6,7 @@ import com.maksimowiczm.foodyou.common.domain.date.DateProvider
 import com.maksimowiczm.foodyou.common.domain.event.EventBus
 import com.maksimowiczm.foodyou.common.domain.food.FoodSource
 import com.maksimowiczm.foodyou.common.domain.measurement.Measurement
+import com.maksimowiczm.foodyou.common.domain.measurement.MeasurementType
 import com.maksimowiczm.foodyou.common.result.Result
 import com.maksimowiczm.foodyou.food.domain.entity.Food
 import com.maksimowiczm.foodyou.food.domain.entity.FoodHistory
@@ -91,12 +92,10 @@ internal class Esecutore(
         val daPubblicare = mutableListOf<FoodDiaryEntryCreatedEvent>()
         try {
             controllaEpoca(comando, epoca)
-            withTimeout(TEMPO_MASSIMO) {
-                if (comando.strumento == "imposta_obiettivi") {
-                    // Gli obiettivi non stanno nel database: li protegge updateWeeklyGoalsOnce.
-                    registra(comando, impostaObiettivi(comando))
-                } else {
-                    transazioni.withTransaction { registra(comando, applica(comando, daPubblicare)) }
+            if (comando.strumento != "imposta_obiettivi") {
+                transazioni.withTransaction {
+                    // Il limite sta dentro: Room non trasmette alla transazione un annullamento esterno.
+                    withTimeout(TEMPO_MASSIMO) { registra(comando, applica(comando, daPubblicare)) }
                 }
             }
         } catch (e: ComandoRifiutato) {
@@ -110,6 +109,20 @@ internal class Esecutore(
             registra(
                 comando,
                 Esito.rifiutato("Errore imprevisto nell'app (${e::class.simpleName}): non è stato cambiato niente.", "errore_app"),
+            )
+        }
+        // Gli obiettivi non stanno nel database: li protegge updateWeeklyGoalsOnce. Se poi il registro
+        // non si riesce a scrivere l'eccezione esce, e la ripetizione non li cambia una seconda volta.
+        if (comando.strumento == "imposta_obiettivi" && registro.trova(comando.id) == null) {
+            registra(
+                comando,
+                try {
+                    impostaObiettivi(comando)
+                } catch (e: ComandoRifiutato) {
+                    Esito.rifiutato(e.message.orEmpty(), e.codice)
+                } catch (e: IllegalArgumentException) {
+                    Esito.rifiutato("Obiettivi non validi (${e::class.simpleName}): non è stato cambiato niente.", "errore_app")
+                },
             )
         }
         val esito = checkNotNull(registro.trova(comando.id)) { "Esito non registrato" }
@@ -297,6 +310,13 @@ internal class Esecutore(
         val nome = if ("nome" in a) nome(a) else prima.name
         val marca = if ("marca" in a) a.testo("marca")?.ifBlank { null } else prima.brand
         val codice = if ("codice_a_barre" in a) a.testo("codice_a_barre")?.ifBlank { null } else prima.barcode
+        for ((chiave, misura) in listOf("peso_porzione" to MeasurementType.Serving, "peso_confezione" to MeasurementType.Package)) {
+            if (chiave in a && peso(a, chiave) == null) {
+                dao.ricettaCheMisura(id.id, misura)?.let {
+                    rifiuta("La ricetta \"$it\" usa questo prodotto a ${if (chiave == "peso_porzione") "porzioni" else "confezioni"}: il peso serve. Cambia prima la ricetta.")
+                }
+            }
+        }
         if (Triple(nome, marca, codice) != Triple(prima.name, prima.brand, prima.barcode)) {
             dao.prodottoUguale(nome, marca, codice)?.takeIf { it != id.id }?.let {
                 rifiuta("Esiste già un altro prodotto con lo stesso nome, marca e codice a barre: prodotto:$it.", "gia_presente")
@@ -400,7 +420,7 @@ internal class Esecutore(
     private suspend fun modificaRicetta(a: JsonObject): Esito {
         val riferimento = a.testo("ricetta") ?: rifiuta("Manca la ricetta.")
         val id = idCibo(riferimento) as? FoodId.Recipe ?: rifiuta("$riferimento non è una ricetta.")
-        val prima = ricette.observeRecipe(id).first() ?: ciboInesistente(riferimento)
+        val prima = ricetta(id) ?: ciboInesistente(riferimento)
         val nome = if ("nome" in a) nome(a) else prima.name
         if (nome != prima.name) {
             dao.ricettaUguale(nome)?.takeIf { it != id.id }?.let {
@@ -456,9 +476,16 @@ internal class Esecutore(
         if (altri.keys.any { it in Nutriente.macro }) rifiuta("Energia e macronutrienti si indicano a parte.")
         if (energia == null && grammi == null && percentuali == null && altri.isEmpty()) rifiuta("Nessun obiettivo indicato.")
 
+        // Come nella schermata dell'app: con i macronutrienti in grammi l'energia è la loro somma.
+        val daiGrammi = grammi?.let { (p, c, f) -> energia(p, c, f) }
+        if (energia != null && daiGrammi != null && kotlin.math.abs(energia - daiGrammi) > 5) {
+            rifiuta("Quei grammi danno ${daiGrammi.arrotonda(0)} kcal, non ${energia.arrotonda(0)}: indica solo i grammi, oppure energia e percentuali.")
+        }
+        var riproporzionati = false
+
         fun nuovo(prima: DailyGoal): DailyGoal {
             val macro = prima.macronutrientGoal
-            val kcal = energia ?: macro.energyKcal
+            val kcal = daiGrammi ?: energia ?: macro.energyKcal
             val dopo =
                 when {
                     grammi != null -> MacronutrientGoal.Manual(kcal, grammi.first, grammi.third, grammi.second)
@@ -470,7 +497,13 @@ internal class Esecutore(
                             carbohydratesPercentage = percentuali.second / 100,
                         )
                     macro is MacronutrientGoal.Distribution -> macro.copy(energyKcal = kcal)
-                    macro is MacronutrientGoal.Manual -> macro.copy(energyKcal = kcal)
+                    macro is MacronutrientGoal.Manual && energia != null -> {
+                        val attuale = energia(macro.proteinsGrams, macro.carbohydratesGrams, macro.fatsGrams)
+                        if (attuale <= 0) rifiuta("Gli obiettivi attuali sono in grammi e tutti a zero: indica anche le percentuali.")
+                        riproporzionati = true
+                        val quanto = kcal / attuale
+                        MacronutrientGoal.Manual(kcal, macro.proteinsGrams * quanto, macro.fatsGrams * quanto, macro.carbohydratesGrams * quanto)
+                    }
                     else -> macro
                 }
             return DailyGoal(dopo, prima.map + altri.mapKeys { it.key.campo })
@@ -479,8 +512,15 @@ internal class Esecutore(
             val base = if (giorni == null) settimana else settimana.copy(useSeparateGoals = true)
             (giorni ?: Giorno.entries).fold(base) { s, g -> g.scrivi(s, nuovo(g.leggi(settimana))) }
         }
-        return fatto(if (giorni == null) "Obiettivi aggiornati." else "Obiettivi aggiornati per ${giorni.joinToString(", ") { it.name }}.")
+        val quali = if (giorni == null) "." else " per ${giorni.joinToString(", ") { it.name }}."
+        return fatto(
+            "Obiettivi aggiornati$quali" +
+                (daiGrammi?.let { " Energia calcolata dai grammi: ${it.arrotonda(0)} kcal." } ?: "") +
+                if (riproporzionati) " I macronutrienti in grammi sono stati riproporzionati alla nuova energia." else ""
+        )
     }
+
+    private fun energia(proteine: Double, carboidrati: Double, grassi: Double) = 4 * proteine + 4 * carboidrati + 9 * grassi
 
     private fun terna(o: JsonObject, prima: String, seconda: String, terza: String): Triple<Double, Double, Double> {
         fun valore(chiave: String) =
@@ -493,8 +533,16 @@ internal class Esecutore(
     private suspend fun cibo(riferimento: String): Food =
         when (val id = idCibo(riferimento)) {
             is FoodId.Product -> prodotti.observeProduct(id).first()
-            is FoodId.Recipe -> ricette.observeRecipe(id).first()
+            is FoodId.Recipe -> ricetta(id)
         } ?: ciboInesistente(riferimento)
+
+    /** Senza ingredienti (il prodotto è stato eliminato) observeRecipe non risponde mai. */
+    private suspend fun ricetta(id: FoodId.Recipe): Recipe? {
+        dao.ricettaSenzaIngredienti(id.id)?.let {
+            rifiuta("La ricetta \"$it\" non ha più ingredienti, perché sono stati eliminati: creane una nuova con un altro nome.", "ricetta_vuota")
+        }
+        return ricette.observeRecipe(id).first()
+    }
 
     private suspend fun idCibo(riferimento: String): FoodId {
         val vero =
@@ -503,7 +551,8 @@ internal class Esecutore(
                 if (!creatore.applicato) {
                     rifiuta("$riferimento non è stato creato: ${creatore.messaggio}", "creazione_rifiutata")
                 }
-                creatore.riferimento ?: rifiuta("$riferimento non è un cibo.")
+                creatore.riferimento
+                    ?: rifiuta("$riferimento non indica un cibo di questi dati: cercalo di nuovo e usa il suo riferimento.", "cibo_inesistente")
             } else {
                 riferimento
             }

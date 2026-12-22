@@ -101,7 +101,8 @@ internal class Registro(private val database: RoomDatabase, cartella: File) {
      */
     suspend fun mettiInRiserva() {
         prepara()
-        val righe = leggi("SELECT * FROM ClaudeComando", {})
+        // Nei dati nuovi lo stesso numero può indicare un altro cibo: i riferimenti non si portano dietro.
+        val righe = leggi("SELECT * FROM ClaudeComando", {}).map { it.copy(riferimento = null) }
         riserva.scriviIntero(formato.encodeToString(righe))
     }
 
