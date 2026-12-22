@@ -54,7 +54,7 @@ adb push "$db/finti.db" /data/local/tmp/finti.db >/dev/null
 adb shell "rm -f $cartella/open_source_database.db*; cp /data/local/tmp/finti.db $cartella/open_source_database.db; chown $proprietario $cartella/open_source_database.db; chmod 660 $cartella/open_source_database.db; restorecon -R $cartella; rm /data/local/tmp/finti.db"
 
 esito=0
-node server/e2e/prova.ts || esito=$?
+timeout --signal=INT --kill-after=30 35m node server/e2e/prova.ts || esito=$?
 
 # Dopo tutte le scritture lo schema deve essere ancora quello accettato dalla 4.0.
 adb shell am force-stop "$PACCHETTO"

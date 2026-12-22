@@ -117,6 +117,8 @@ const rete = {
   },
 };
 const mediatore = new Worker(new URL("./mediatore.ts", import.meta.url), { workerData: { comandi, da: PORTA_TELEFONO, a: PORTA, pacchetto: PACCHETTO } });
+// L'attesa va preparata subito: il segnale arriva prima che il server sia acceso.
+const mediatorePronto = new Promise((ok, no) => mediatore.once("message", ok).once("error", no));
 
 // ---------------------------------------------------------------- server
 
@@ -139,7 +141,7 @@ for (let i = 0; ; i++) {
   if (i > 60) throw new Error("wrangler dev non parte");
   await attendi(1000);
 }
-await new Promise((ok) => mediatore.once("message", ok));
+await mediatorePronto;
 
 // ---------------------------------------------------------------- Claude
 
