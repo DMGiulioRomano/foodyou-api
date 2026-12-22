@@ -36,6 +36,9 @@ schermo aspetta '^Agree & Continue$' 60
 schermo scatta prove/1-avvio.png
 schermo tocca '^Agree & Continue$'
 schermo tocca '^Skip$'
+# Al primo avvio la schermata principale è coperta dal foglio delle novità.
+schermo aspetta "^What's new$" 60
+adb shell input keyevent KEYCODE_BACK
 schermo aspetta '^Breakfast$' 60
 schermo scatta prove/2-principale.png
 echo "Testi visibili nella schermata principale:"; schermo testi | sort -u | head -40
