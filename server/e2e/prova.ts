@@ -334,7 +334,8 @@ try {
     await esegui("modifica_prodotto", { prodotto: p.riferimento, marca: null, nutrienti: { energia_kcal: 360, vitamina_c_mg: null } });
     const dopo = (await leggi("cerca_cibo", { testo: "farina 00", dettagli: true })).dati.risultati[0];
     uguali([dopo.marca ?? null, dopo.per_100.energia_kcal, dopo.per_100.proteine_g, "vitamina_c_mg" in dopo], [null, 360, 11, false], "prodotto");
-    await esegui("modifica_ricetta", { ricetta: "Focaccia · perché sì", porzioni: 8 });
+    const focaccia = (await leggi("leggi_ricetta", { ricetta: "Focaccia · perché sì" })).dati.ricetta.riferimento;
+    await esegui("modifica_ricetta", { ricetta: focaccia, porzioni: 8 });
     uguali((await leggi("leggi_ricetta", { ricetta: "Focaccia · perché sì" })).dati.ricetta.porzioni, 8, "porzioni");
     uguali((await giorno()).totali.energia_kcal, prima, "totale di oggi");
   });

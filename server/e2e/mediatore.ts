@@ -32,7 +32,7 @@ if (parentPort) {
         uccidi();
         return void domanda.socket.destroy();
       }
-      const inoltro = request({ port: a, host: "127.0.0.1", method: domanda.method, path: domanda.url, headers: domanda.headers }, (r) => {
+      const inoltro = request({ port: a, host: "127.0.0.1", method: domanda.method, path: domanda.url, headers: { ...domanda.headers, "accept-encoding": "identity" } }, (r) => {
         const corpo: Buffer[] = [];
         r.on("data", (p: Buffer) => corpo.push(p));
         r.on("end", () => {
