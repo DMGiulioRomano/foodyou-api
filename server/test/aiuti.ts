@@ -11,9 +11,9 @@ const radice = new URL("..", import.meta.url).pathname;
 export const CODICE = "codice-di-prova-inventato-0123456789-abcdef";
 export const RITORNO = "http://localhost:3118/callback";
 
-export async function avviaServer(codice: string | null = CODICE) {
+export async function avviaServer(codice: string | null = CODICE, ingresso = "src/index.ts") {
   const pacchetto = await build({
-    entryPoints: [`${radice}src/index.ts`], bundle: true, format: "esm", target: "es2024", write: false, external: ["cloudflare:workers"],
+    entryPoints: [radice + ingresso], bundle: true, format: "esm", target: "es2024", write: false, external: ["cloudflare:workers"],
   });
   const cimd = { risposta: () => new RispostaFinta("no", { status: 404 }) as RispostaFinta, chiamate: [] as string[] };
   const mf = new Miniflare(convertV4MiniflareOptions({

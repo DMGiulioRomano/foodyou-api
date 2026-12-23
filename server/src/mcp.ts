@@ -1,5 +1,5 @@
 import { chiaveFirmata, controllaClaude, rifiutaClaude } from "./accesso.ts";
-import { corpoLimitato, type Env, rispostaJson } from "./comuni.ts";
+import { corpoLimitato, type Env, limiteGiornaliero, QUANDO_RIPRENDE, rispostaJson } from "./comuni.ts";
 import { componiContesto, ErroreUso, istruzioniContesto, ISTRUZIONI, LETTURE_CONTESTO, STRUMENTI, verifica } from "./strumenti.ts";
 
 // Il protocollo serve in due forme: quella con "initialize" (fino al 2025-11-25) e
@@ -88,7 +88,17 @@ export async function rispondiMcp(richiesta: Request, env: Env, origine: string)
       sbagliato = e;
     }
   }
-  const letti = await controllaClaude(chiave, env, letture);
+  const fermo = (): Response => riesce({ content: [{ type: "text", text: testoLimite(strumento?.annotations.readOnlyHint === true) }], isError: true });
+  let letti: Awaited<ReturnType<typeof controllaClaude>>;
+  try {
+    letti = await controllaClaude(chiave, env, letture);
+  } catch (e) {
+    if (!limiteGiornaliero(e)) throw e;
+    if (metodo === "tools/call") return fermo();
+    // La chiave è firmata da questo server, ma non si può sapere se è stata revocata. Il resto (saluto ed
+    // elenco degli strumenti) è pubblico: rispondere permette a Claude di arrivare al messaggio chiaro.
+    letti = [];
+  }
   if (!letti) return rifiutaClaude(richiesta, origine);
 
   switch (metodo) {
@@ -115,6 +125,7 @@ export async function rispondiMcp(richiesta: Request, env: Env, origine: string)
         const testi = await strumento.esegui(env, argomenti, contesto, letti.slice(LETTURE_CONTESTO));
         return riesce({ content: testi.map((text) => ({ type: "text", text })), isError: false });
       } catch (e) {
+        if (limiteGiornaliero(e)) return fermo();
         // Gli errori d'uso sono spiegati a Claude; di quelli imprevisti si dice solo che ci sono.
         const text = e instanceof ErroreUso
           ? e.message
@@ -125,6 +136,15 @@ export async function rispondiMcp(richiesta: Request, env: Env, origine: string)
     default:
       return errore(id, -32601, "Metodo non trovato", moderno ? 404 : 200);
   }
+}
+
+function testoLimite(lettura: boolean): string {
+  return (lettura
+    ? "NON RIUSCITO: non posso leggere il diario adesso. "
+    : "NON FATTO: questa modifica non è stata registrata e non verrà eseguita da sola. Non dire all'utente che è fatta. ") +
+    `Il server ha finito le letture o le scritture gratuite di oggi e riprende da solo ${QUANDO_RIPRENDE}. ` +
+    (lettura ? "Riprova allora. " : "Va inviata di nuovo allora, oppure l'utente può farla a mano nell'app. ") +
+    "Il diario sul telefono è al sicuro e i comandi già in coda non si perdono.";
 }
 
 function oggetto(valore: unknown): Record<string, unknown> {
