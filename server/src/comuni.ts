@@ -57,14 +57,20 @@ export async function uguali(a: string, b: string): Promise<boolean> {
   return differenza === 0;
 }
 
-async function firma(env: Env, uso: string, testo: string): Promise<string> {
-  const chiave = await crypto.subtle.importKey(
-    "raw",
-    codifica.encode(env.CODICE_ACCESSO!),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
+let ultimaChiave: { codice: string; chiave: Promise<CryptoKey> } | null = null;
+
+export async function firma(env: Env, uso: string, testo: string): Promise<string> {
+  if (ultimaChiave?.codice !== env.CODICE_ACCESSO) {
+    const importa = crypto.subtle.importKey(
+      "raw",
+      codifica.encode(env.CODICE_ACCESSO!),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["sign"],
+    );
+    ultimaChiave = { codice: env.CODICE_ACCESSO!, chiave: importa };
+  }
+  const chiave = await ultimaChiave!.chiave;
   const dati = codifica.encode(`${uso}\n${testo}`);
   return base64url(new Uint8Array(await crypto.subtle.sign("HMAC", chiave, dati)));
 }

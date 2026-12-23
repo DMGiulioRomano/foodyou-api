@@ -15,13 +15,20 @@ export const ISTRUZIONI = `Diario alimentare personale (app Food You API sul tel
 
 const NOTA_SCRITTURA = " Risponde 'in_coda' con un id: il telefono lo applica alla prossima sincronizzazione, poi l'esito si legge con stato_comandi.";
 
+type Riga = Record<string, string | number | null>;
+type Letti = D1Result<Riga>[];
+/** Le righe della lettura numero [n], nella forma chiesta dalla sua istruzione SQL. */
+const righeDi = <T>(letti: Letti, n = 0): T[] => (letti[n]?.results ?? []) as unknown as T[];
+
 interface Strumento {
   name: string;
   title: string;
   description: string;
   inputSchema: Schema;
   annotations: Record<string, boolean | string>;
-  esegui: (env: Env, argomenti: Record<string, unknown>, contesto: Contesto) => Promise<string[]>;
+  /** Ciò che lo strumento deve leggere, se dipende solo dagli argomenti: parte insieme al controllo della chiave. */
+  letture: (env: Env, argomenti: Record<string, unknown>) => D1PreparedStatement[];
+  esegui: (env: Env, argomenti: Record<string, unknown>, contesto: Contesto, letti: Letti) => Promise<string[]>;
 }
 
 const LETTURA = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
@@ -105,7 +112,10 @@ export function istruzioniContesto(env: Env): D1PreparedStatement[] {
   ];
 }
 
-export function componiContesto(letti: D1Result<Record<string, string | number | null>>[]): Contesto {
+/** Quante istruzioni restituisce istruzioniContesto. */
+export const LETTURE_CONTESTO = 4;
+
+export function componiContesto(letti: Letti): Contesto {
   const [stato, copia, attesa, rifiutati] = letti;
   const valori = Object.fromEntries(stato!.results.map((r) => [String(r.chiave), String(r.valore)]));
   const documenti = Object.fromEntries(copia!.results.map((r) => [String(r.tipo), String(r.json)]));
@@ -194,7 +204,8 @@ const comeTesto = (valore: unknown): string => JSON.stringify(valore);
 const conGrezzo = (oggetto: Record<string, unknown>, nome: string, json: string): string =>
   `${comeTesto({ ...oggetto, [nome]: 0 }).slice(0, -2)}${json}}`;
 
-function verifica(argomenti: Record<string, unknown>, schema: Schema): void {
+/** Da chiamare prima di letture ed esegui, che si fidano della forma degli argomenti. */
+export function verifica(argomenti: Record<string, unknown>, schema: Schema): void {
   const problema = controlla(argomenti, schema);
   if (problema) throw new ErroreUso(`Argomenti non validi. ${problema}`);
 }
@@ -260,11 +271,8 @@ function avvisaMancanti(nome: string, nutrienti: Record<string, unknown> | undef
 interface Riferito { rif: string; nome: string; liquido: number; porzione: number | null; confezione: number | null }
 
 /** Cerca nella copia i cibi citati. Il telefono resta l'autorità: qui si anticipano solo gli errori sicuri. */
-async function cibiCitati(env: Env, riferimenti: string[]): Promise<Map<string, Riferito>> {
-  const unici = [...new Set(riferimenti)];
-  const trovati = new Map<string, Riferito>();
-  if (unici.length === 0) return trovati;
-  const righe = await env.DB.prepare(
+function cercaCitati(env: Env, riferimenti: string[]): D1PreparedStatement {
+  return env.DB.prepare(
     `SELECT r.value AS rif, coalesce(c.nome, json_extract(k.argomenti, '$.nome')) AS nome,
             coalesce(json_extract(c.json, '$.liquido'), json_extract(k.argomenti, '$.liquido'), 0) AS liquido,
             coalesce(json_extract(c.json, '$.peso_porzione'), json_extract(k.argomenti, '$.peso_porzione'),
@@ -276,10 +284,10 @@ async function cibiCitati(env: Env, riferimenti: string[]): Promise<Map<string, 
      LEFT JOIN comandi k ON r.value LIKE 'nuovo:%' AND k.id = substr(r.value, 7)
        AND k.strumento IN ('crea_prodotto', 'crea_ricetta') AND k.stato <> 'rifiutato'
      WHERE c.nome IS NOT NULL OR k.id IS NOT NULL`,
-  ).bind(JSON.stringify(unici)).all<Riferito>();
-  for (const r of righe.results) trovati.set(r.rif, r);
-  return trovati;
+  ).bind(JSON.stringify([...new Set(riferimenti)]));
 }
+
+const cibiCitati = (letti: Letti): Map<string, Riferito> => new Map(righeDi<Riferito>(letti).map((r) => [r.rif, r]));
 
 function controllaCibo(rif: string, u: string, citati: Map<string, Riferito>, avvisi: string[]): string {
   const cibo = citati.get(rif);
@@ -333,15 +341,30 @@ const schemaGiorno = oggettoChiuso({
   tutti_i_nutrienti: { type: "boolean", description: "true per confrontare anche vitamine e minerali con gli obiettivi." },
 });
 
-async function leggiGiorno(env: Env, a: Record<string, unknown>, contesto: Contesto): Promise<string[]> {
-  verifica(a, schemaGiorno);
-  const giorno = dataVera(a.data, contesto.fuso);
-  if (a.fino_a !== undefined) return leggiPeriodo(env, contesto, giorno, dataVera(a.fino_a, contesto.fuso));
-  const righe = await env.DB.prepare(
+const FUSO_PROBABILE = "Europe/Rome";
+
+function letturaGiorno(env: Env, a: Record<string, unknown>, fuso: string): D1PreparedStatement {
+  const giorno = dataVera(a.data, fuso);
+  if (a.fino_a !== undefined) {
+    return env.DB.prepare(
+      `SELECT json_group_array(json_object('data', chiave, 'voci', json_array_length(json, '$.voci'),
+          'totali', json_extract(json, '$.totali')) ORDER BY chiave) AS testo
+       FROM copia WHERE tipo = 'giorno' AND chiave BETWEEN ?1 AND ?2`,
+    ).bind(giorno, dataVera(a.fino_a, fuso));
+  }
+  return env.DB.prepare(
     `SELECT tipo, json FROM copia WHERE tipo = 'giorno' AND chiave = ?1
      UNION ALL SELECT tipo, json FROM copia WHERE tipo = 'obiettivi'`,
-  ).bind(giorno).all<{ tipo: string; json: string }>();
-  const documenti = Object.fromEntries(righe.results.map((r) => [r.tipo, r.json]));
+  ).bind(giorno);
+}
+
+async function leggiGiorno(env: Env, a: Record<string, unknown>, contesto: Contesto, letti: Letti): Promise<string[]> {
+  const giorno = dataVera(a.data, contesto.fuso);
+  const fine = a.fino_a === undefined ? undefined : dataVera(a.fino_a, contesto.fuso);
+  const giusti = giorno === dataVera(a.data, FUSO_PROBABILE) && (fine === undefined || fine === dataVera(a.fino_a, FUSO_PROBABILE));
+  const righe = giusti ? letti : [await letturaGiorno(env, a, contesto.fuso).all<Riga>()];
+  if (fine !== undefined) return leggiPeriodo(righe, contesto, giorno, fine);
+  const documenti = Object.fromEntries(righeDi<{ tipo: string; json: string }>(righe).map((r) => [r.tipo, r.json]));
   const g: DocumentoGiorno = documenti.giorno ? JSON.parse(documenti.giorno) : { voci: [], totali: {} };
   const noti = new Set(contesto.pasti.map((p) => p.id));
   const pasti = [
@@ -374,16 +397,11 @@ async function leggiGiorno(env: Env, a: Record<string, unknown>, contesto: Conte
   })];
 }
 
-async function leggiPeriodo(env: Env, contesto: Contesto, da: string, a: string): Promise<string[]> {
+function leggiPeriodo(righe: Letti, contesto: Contesto, da: string, a: string): string[] {
   const giorni = Math.round((Date.parse(a) - Date.parse(da)) / 86_400_000) + 1;
   if (giorni < 1) throw new ErroreUso("fino_a viene prima di data.");
   if (giorni > 92) throw new ErroreUso("Posso leggere al massimo 92 giorni per volta.");
-  const riga = await env.DB.prepare(
-    `SELECT json_group_array(json_object('data', chiave, 'voci', json_array_length(json, '$.voci'),
-        'totali', json_extract(json, '$.totali')) ORDER BY chiave) AS testo
-     FROM copia WHERE tipo = 'giorno' AND chiave BETWEEN ?1 AND ?2`,
-  ).bind(da, a).first<{ testo: string }>();
-  const letti = JSON.parse(riga!.testo) as { data: string; voci: number; totali: Record<string, number> }[];
+  const letti = JSON.parse(righeDi<{ testo: string }>(righe)[0]!.testo) as { data: string; voci: number; totali: Record<string, number> }[];
   const media = Object.fromEntries(MACRO.map((n) => [
     n, letti.length ? arrotonda(letti.reduce((s, g) => s + (g.totali[n] ?? 0), 0) / letti.length, n) : null,
   ]));
@@ -400,9 +418,10 @@ async function leggiPeriodo(env: Env, contesto: Contesto, da: string, a: string)
 
 const schemaObiettivi = oggettoChiuso({});
 
-async function leggiObiettivi(env: Env, a: Record<string, unknown>, contesto: Contesto): Promise<string[]> {
-  verifica(a, schemaObiettivi);
-  const riga = await env.DB.prepare("SELECT json FROM copia WHERE tipo = 'obiettivi'").first<{ json: string }>();
+const letturaObiettivi = (env: Env) => env.DB.prepare("SELECT json FROM copia WHERE tipo = 'obiettivi'");
+
+async function leggiObiettivi(_env: Env, a: Record<string, unknown>, contesto: Contesto, letti: Letti): Promise<string[]> {
+  const riga = righeDi<{ json: string }>(letti)[0];
   return [conGrezzo(contesto.intestazione, "obiettivi", riga?.json ?? "null")];
 }
 
@@ -414,8 +433,7 @@ const schemaCerca = oggettoChiuso({
   pagina: { type: "integer", minimum: 1, maximum: 1000 },
 });
 
-async function cercaCibo(env: Env, a: Record<string, unknown>, contesto: Contesto): Promise<string[]> {
-  verifica(a, schemaCerca);
+function letturaCibi(env: Env, a: Record<string, unknown>): D1PreparedStatement {
   const testo = normalizza((a.testo as string | undefined) ?? "");
   const parole = testo.split(" ").filter(Boolean).slice(0, 10);
   const pagina = (a.pagina as number | undefined) ?? 1;
@@ -427,20 +445,25 @@ async function cercaCibo(env: Env, a: Record<string, unknown>, contesto: Contest
          'liquido', json(CASE json_extract(json, '$.liquido') WHEN 1 THEN 'true' ELSE 'false' END),
          'peso_porzione', json_extract(json, '$.peso_porzione'), 'peso_confezione', json_extract(json, '$.peso_confezione'),
          'per_100', json_extract(json, '$.per_100')) AS json`;
-  const righe = await env.DB.prepare(
+  return env.DB.prepare(
     `SELECT ${colonne}, count(*) OVER () AS totale FROM copia
      WHERE tipo IN (?1, ?2)${posti}
      ORDER BY CASE WHEN ?3 = '' THEN 0 WHEN cerca = ?3 THEN 0 WHEN instr(cerca, ?3) = 1 THEN 1 WHEN instr(cerca, ?3) > 1 THEN 2 ELSE 3 END,
               CASE WHEN ?3 = '' THEN 0 ELSE length(nome) END, nome, tipo, chiave
      LIMIT ${RISULTATI_PER_PAGINA} OFFSET ?4`,
-  ).bind(tipi[0], tipi.at(-1), testo, (pagina - 1) * RISULTATI_PER_PAGINA, ...parole).all<{ json: string; totale: number }>();
-  const totale = righe.results[0]?.totale ?? 0;
+  ).bind(tipi[0], tipi.at(-1), testo, (pagina - 1) * RISULTATI_PER_PAGINA, ...parole);
+}
+
+async function cercaCibo(_env: Env, a: Record<string, unknown>, contesto: Contesto, letti: Letti): Promise<string[]> {
+  const pagina = (a.pagina as number | undefined) ?? 1;
+  const righe = righeDi<{ json: string; totale: number }>(letti);
+  const totale = righe[0]?.totale ?? 0;
   return [conGrezzo({
     ...contesto.intestazione,
     trovati: totale, pagina,
     ...(totale > pagina * RISULTATI_PER_PAGINA ? { pagina_successiva: pagina + 1 } : {}),
-    ...(righe.results.length === 0 ? { suggerimento: "Prova con una sola parola, o controlla se il cibo è tra i comandi in attesa." } : {}),
-  }, "risultati", `[${righe.results.map((r) => r.json).join(",")}]`)];
+    ...(righe.length === 0 ? { suggerimento: "Prova con una sola parola, o controlla se il cibo è tra i comandi in attesa." } : {}),
+  }, "risultati", `[${righe.map((r) => r.json).join(",")}]`)];
 }
 
 const schemaRicetta = oggettoChiuso(
@@ -448,21 +471,23 @@ const schemaRicetta = oggettoChiuso(
   ["ricetta"],
 );
 
-async function leggiRicetta(env: Env, a: Record<string, unknown>, contesto: Contesto): Promise<string[]> {
-  verifica(a, schemaRicetta);
+function letturaRicetta(env: Env, a: Record<string, unknown>): D1PreparedStatement {
+  const chiave = /^ricetta:(\d+)$/.exec(a.ricetta as string)?.[1];
+  return chiave
+    ? env.DB.prepare("SELECT chiave, json FROM copia WHERE tipo = 'ricetta' AND chiave = ?1").bind(chiave)
+    : env.DB.prepare("SELECT chiave, json FROM copia WHERE tipo = 'ricetta' AND cerca = ?1 LIMIT 10").bind(normalizza(a.ricetta as string));
+}
+
+async function leggiRicetta(_env: Env, a: Record<string, unknown>, contesto: Contesto, letti: Letti): Promise<string[]> {
   const chiesta = a.ricetta as string;
-  const chiave = /^ricetta:(\d+)$/.exec(chiesta)?.[1];
-  const righe = chiave
-    ? await env.DB.prepare("SELECT chiave, nome, json FROM copia WHERE tipo = 'ricetta' AND chiave = ?1").bind(chiave).all<{ chiave: string; nome: string; json: string }>()
-    : await env.DB.prepare("SELECT chiave, nome, json FROM copia WHERE tipo = 'ricetta' AND cerca = ?1 LIMIT 10")
-      .bind(normalizza(chiesta)).all<{ chiave: string; nome: string; json: string }>();
-  if (righe.results.length === 0) {
+  const righe = righeDi<{ chiave: string; json: string }>(letti);
+  if (righe.length === 0) {
     throw new ErroreUso(`La ricetta "${chiesta}" non è nella copia${contesto.oraCopia ? ` delle ${oraLocale(contesto.oraCopia, contesto.fuso)}` : ""}. Usa cerca_cibo.`);
   }
-  if (righe.results.length > 1) {
-    throw new ErroreUso(`Più ricette hanno questo nome: ${righe.results.map((r) => `ricetta:${r.chiave}`).join(", ")}. Usa il riferimento.`);
+  if (righe.length > 1) {
+    throw new ErroreUso(`Più ricette hanno questo nome: ${righe.map((r) => `ricetta:${r.chiave}`).join(", ")}. Usa il riferimento.`);
   }
-  return [conGrezzo(contesto.intestazione, "ricetta", righe.results[0]!.json)];
+  return [conGrezzo(contesto.intestazione, "ricetta", righe[0]!.json)];
 }
 
 const CARATTERI_CSV = 60_000;
@@ -470,26 +495,30 @@ const schemaEsporta = oggettoChiuso({
   continua_da: { type: "integer", minimum: 0, description: "Valore ricevuto dalla pagina precedente. Non metterlo la prima volta." },
 });
 
-async function esportaCsv(env: Env, a: Record<string, unknown>, contesto: Contesto): Promise<string[]> {
-  verifica(a, schemaEsporta);
+function letturaCsv(env: Env, a: Record<string, unknown>): D1PreparedStatement {
   const dopo = (a.continua_da as number | undefined) ?? 0;
   // Il database ferma la pagina prima di superare il limite di testo leggibile da Claude.
-  const righe = await env.DB.prepare(
+  return env.DB.prepare(
     `SELECT csv, n, totale FROM (
        SELECT csv, n, count(*) OVER () AS totale, sum(length(csv) + 1) OVER (ORDER BY n) AS caratteri FROM (
          SELECT csv, CAST(chiave AS INTEGER) AS n FROM copia WHERE tipo = 'prodotto' AND csv IS NOT NULL)
        WHERE n > ?1)
      WHERE caratteri <= ?2 OR caratteri = length(csv) + 1 ORDER BY n`,
-  ).bind(dopo, CARATTERI_CSV).all<{ csv: string; n: number; totale: number }>();
-  const ultima = righe.results.at(-1);
-  const altri = ultima ? ultima.totale > righe.results.length : false;
+  ).bind(dopo, CARATTERI_CSV);
+}
+
+async function esportaCsv(_env: Env, a: Record<string, unknown>, contesto: Contesto, letti: Letti): Promise<string[]> {
+  const dopo = (a.continua_da as number | undefined) ?? 0;
+  const righe = righeDi<{ csv: string; n: number; totale: number }>(letti);
+  const ultima = righe.at(-1);
+  const altri = ultima ? ultima.totale > righe.length : false;
   return [
     comeTesto({
       ...contesto.intestazione,
-      prodotti_in_questa_pagina: righe.results.length,
+      prodotti_in_questa_pagina: righe.length,
       ...(altri ? { continua_da: ultima!.n, avviso: "Ci sono altri prodotti: richiama esporta_csv con continua_da e unisci le pagine (l'intestazione è solo nella prima)." } : { completo: true }),
     }),
-    [...(dopo === 0 ? [INTESTAZIONE_CSV] : []), ...righe.results.map((r) => r.csv)].join("\n"),
+    [...(dopo === 0 ? [INTESTAZIONE_CSV] : []), ...righe.map((r) => r.csv)].join("\n"),
   ];
 }
 
@@ -498,19 +527,22 @@ const schemaStato = oggettoChiuso({
   limite: { type: "integer", minimum: 1, maximum: 50, description: "Quanti comandi recenti mostrare (predefinito 10)." },
 });
 
-async function statoComandi(env: Env, a: Record<string, unknown>, contesto: Contesto): Promise<string[]> {
-  verifica(a, schemaStato);
-  const comandi = a.id
-    ? await env.DB.prepare("SELECT * FROM comandi WHERE id = ?1").bind(a.id).all<Record<string, string | number | null>>()
-    : await env.DB.prepare(
+function letturaStato(env: Env, a: Record<string, unknown>): D1PreparedStatement {
+  return a.id
+    ? env.DB.prepare("SELECT * FROM comandi WHERE id = ?1").bind(a.id)
+    : env.DB.prepare(
       `SELECT id, strumento, riassunto, stato, creato, concluso,
          CASE WHEN length(esito) > 4000 THEN json_remove(esito, '$.righe') ELSE esito END AS esito
        FROM comandi ORDER BY seq DESC LIMIT ?1`,
-    ).bind((a.limite as number | undefined) ?? 10).all<Record<string, string | number | null>>();
-  if (a.id && comandi.results.length === 0) throw new ErroreUso(`Il comando ${a.id} non esiste.`);
+    ).bind((a.limite as number | undefined) ?? 10);
+}
+
+async function statoComandi(_env: Env, a: Record<string, unknown>, contesto: Contesto, letti: Letti): Promise<string[]> {
+  const comandi = righeDi<Riga>(letti);
+  if (a.id && comandi.length === 0) throw new ErroreUso(`Il comando ${a.id} non esiste.`);
   return [comeTesto({
     ...contesto.intestazione,
-    comandi: comandi.results.map((c) => ({
+    comandi: comandi.map((c) => ({
       id: c.id, strumento: c.strumento, riassunto: c.riassunto, stato: c.stato,
       inviato_alle: oraLocale(Number(c.creato), contesto.fuso),
       ...(c.concluso ? { concluso_alle: oraLocale(Number(c.concluso), contesto.fuso) } : {}),
@@ -557,11 +589,10 @@ interface VoceRichiesta {
   manuale?: { nome: string; nutrienti: Record<string, number> };
 }
 
-async function aggiungiAlDiario(env: Env, a: Record<string, unknown>, contesto: Contesto): Promise<string[]> {
-  verifica(a, schemaAggiungi);
+async function aggiungiAlDiario(env: Env, a: Record<string, unknown>, contesto: Contesto, letti: Letti): Promise<string[]> {
   if (contesto.pasti.length === 0 && contesto.collegato) throw new ErroreUso("Il telefono non ha ancora inviato i dati: apri l'app e riprova.");
   const voci = a.voci as VoceRichiesta[];
-  const citati = await cibiCitati(env, voci.flatMap((v) => v.cibo ?? []));
+  const citati = cibiCitati(letti);
   const avvisi: string[] = [];
   const righe: string[] = [];
   // Le voci di una giornata ripetono sempre le stesse date e gli stessi pasti.
@@ -589,12 +620,12 @@ async function aggiungiAlDiario(env: Env, a: Record<string, unknown>, contesto: 
   });
 }
 
-/** Il nome serve al telefono per accorgersi se il riferimento indica un'altra voce. */
-async function voceNellaCopia(env: Env, rif: string): Promise<{ nome: string; data: string } | null> {
+/** In che giorno sta la voce, se è nella copia. */
+function letturaVoce(env: Env, a: Record<string, unknown>): D1PreparedStatement {
   return env.DB.prepare(
-    `SELECT json_extract(v.value, '$.nome') AS nome, c.chiave AS data FROM copia c, json_each(c.json, '$.voci') v
+    `SELECT c.chiave AS data FROM copia c, json_each(c.json, '$.voci') v
      WHERE c.tipo = 'giorno' AND instr(c.json, ?2) > 0 AND json_extract(v.value, '$.riferimento') = ?1 LIMIT 1`,
-  ).bind(rif, `"${rif}"`).first<{ nome: string; data: string }>();
+  ).bind(a.voce, `"${a.voce as string}"`);
 }
 
 const nomeAtteso: Schema = {
@@ -609,8 +640,7 @@ const schemaModificaVoce = oggettoChiuso({
   },
 }, ["voce", "nome"]);
 
-async function modificaVoce(env: Env, a: Record<string, unknown>, contesto: Contesto): Promise<string[]> {
-  verifica(a, schemaModificaVoce);
+async function modificaVoce(env: Env, a: Record<string, unknown>, contesto: Contesto, letti: Letti): Promise<string[]> {
   const rif = a.voce as string;
   const manuale = rif.startsWith("manuale:");
   if (manuale && (a.quantita !== undefined || a.unita !== undefined)) throw new ErroreUso("Le voci manuali non hanno quantità: modifica i valori con manuale.nutrienti.");
@@ -620,7 +650,7 @@ async function modificaVoce(env: Env, a: Record<string, unknown>, contesto: Cont
   if (Object.keys(cambia).length === 0) throw new ErroreUso("Indica almeno una cosa da cambiare.");
   const scelto = a.pasto !== undefined && contesto.collegato ? trovaPasto(a.pasto as string, contesto.pasti) : null;
   const giorno = a.data !== undefined ? dataVera(a.data, contesto.fuso) : undefined;
-  const attuale = await voceNellaCopia(env, rif);
+  const attuale = righeDi<{ data: string }>(letti)[0];
   const cambiamenti = [
     ...(a.quantita !== undefined ? [quanto(a.quantita as number, a.unita as string)] : []),
     ...(scelto ? [`pasto ${scelto.nome}`] : []), ...(giorno ? [`data ${giorno}`] : []),
@@ -642,9 +672,8 @@ const schemaElimina = oggettoChiuso({
   nome: nomeAtteso,
 }, ["voce", "nome"]);
 
-async function eliminaVoce(env: Env, a: Record<string, unknown>, contesto: Contesto): Promise<string[]> {
-  verifica(a, schemaElimina);
-  const attuale = await voceNellaCopia(env, a.voce as string);
+async function eliminaVoce(env: Env, a: Record<string, unknown>, contesto: Contesto, letti: Letti): Promise<string[]> {
+  const attuale = righeDi<{ data: string }>(letti)[0];
   return accoda(env, contesto, {
     strumento: "elimina_voce", argomenti: { voce: a.voce, nome: a.nome },
     avvisi: attuale ? [] : [`${a.voce as string} non risulta nella copia: se non esiste nel telefono il comando verrà rifiutato.`],
@@ -670,7 +699,6 @@ function controllaPer100(nutrienti: Record<string, number | null> | undefined): 
 const schemaCreaProdotto = oggettoChiuso(campiProdotto(false), ["nome", "nutrienti"]);
 
 async function creaProdotto(env: Env, a: Record<string, unknown>, contesto: Contesto): Promise<string[]> {
-  verifica(a, schemaCreaProdotto);
   controllaPer100(a.nutrienti as Record<string, number>);
   const avvisi: string[] = [];
   avvisaMancanti(a.nome as string, a.nutrienti as Record<string, unknown>, avvisi);
@@ -686,12 +714,11 @@ const schemaModificaProdotto = oggettoChiuso({
   ...campiProdotto(true),
 }, ["prodotto"]);
 
-async function modificaProdotto(env: Env, a: Record<string, unknown>, contesto: Contesto): Promise<string[]> {
-  verifica(a, schemaModificaProdotto);
+async function modificaProdotto(env: Env, a: Record<string, unknown>, contesto: Contesto, letti: Letti): Promise<string[]> {
   controllaPer100(a.nutrienti as Record<string, number | null> | undefined);
   const { prodotto, ...cambia } = a;
   if (Object.keys(cambia).length === 0) throw new ErroreUso("Indica almeno una cosa da cambiare.");
-  const attuale = (await cibiCitati(env, [prodotto as string])).get(prodotto as string);
+  const attuale = cibiCitati(letti).get(prodotto as string);
   return accoda(env, contesto, {
     strumento: "modifica_prodotto", argomenti: a,
     avvisi: attuale ? [] : [`${prodotto as string} non risulta nella copia: se non esiste nel telefono il comando verrà rifiutato.`],
@@ -708,7 +735,6 @@ const schemaImporta = oggettoChiuso({
 }, ["csv"]);
 
 async function importaCsv(env: Env, a: Record<string, unknown>, contesto: Contesto): Promise<string[]> {
-  verifica(a, schemaImporta);
   return accoda(env, contesto, {
     strumento: "importa_csv", argomenti: { csv: a.csv }, ripeti: a.ripeti === true,
     riassunto: `Importa prodotti da un testo CSV di ${(a.csv as string).length} caratteri`,
@@ -726,10 +752,9 @@ interface Ingrediente { cibo: string; quantita: number; unita: string }
 
 const schemaCreaRicetta = oggettoChiuso(campiRicetta, ["nome", "porzioni", "ingredienti"]);
 
-async function creaRicetta(env: Env, a: Record<string, unknown>, contesto: Contesto): Promise<string[]> {
-  verifica(a, schemaCreaRicetta);
+async function creaRicetta(env: Env, a: Record<string, unknown>, contesto: Contesto, letti: Letti): Promise<string[]> {
   const elenco = a.ingredienti as Ingrediente[];
-  const citati = await cibiCitati(env, elenco.map((i) => i.cibo));
+  const citati = cibiCitati(letti);
   const avvisi: string[] = [];
   const nomi = elenco.map((i) => `${quanto(i.quantita, i.unita)} di ${controllaCibo(i.cibo, i.unita, citati, avvisi)}`);
   const { liquida, ...resto } = a;
@@ -746,13 +771,12 @@ const schemaModificaRicetta = oggettoChiuso({
   ingredienti: { ...ingredienti, description: "Elenco COMPLETO dei nuovi ingredienti: sostituisce quello attuale. Leggilo prima con leggi_ricetta." },
 }, ["ricetta"]);
 
-async function modificaRicetta(env: Env, a: Record<string, unknown>, contesto: Contesto): Promise<string[]> {
-  verifica(a, schemaModificaRicetta);
+async function modificaRicetta(env: Env, a: Record<string, unknown>, contesto: Contesto, letti: Letti): Promise<string[]> {
   const { ricetta, liquida, ...cambia } = a;
   if (Object.keys(cambia).length === 0 && liquida === undefined) throw new ErroreUso("Indica almeno una cosa da cambiare.");
   const elenco = (a.ingredienti as Ingrediente[] | undefined) ?? [];
   if (elenco.some((i) => i.cibo === ricetta)) throw new ErroreUso("Una ricetta non può contenere se stessa.");
-  const citati = await cibiCitati(env, [ricetta as string, ...elenco.map((i) => i.cibo)]);
+  const citati = cibiCitati(letti);
   const avvisi: string[] = [];
   for (const i of elenco) controllaCibo(i.cibo, i.unita, citati, avvisi);
   const attuale = citati.get(ricetta as string);
@@ -785,7 +809,6 @@ const schemaImpostaObiettivi = oggettoChiuso({
 });
 
 async function impostaObiettivi(env: Env, a: Record<string, unknown>, contesto: Contesto): Promise<string[]> {
-  verifica(a, schemaImpostaObiettivi);
   if (a.grammi && a.percentuali) throw new ErroreUso("Usa grammi oppure percentuali, non entrambi.");
   if (a.percentuali) {
     const somma = Object.values(a.percentuali as Record<string, number>).reduce((s, n) => s + n, 0);
@@ -815,49 +838,63 @@ async function impostaObiettivi(env: Env, a: Record<string, unknown>, contesto: 
 
 const strumento = (
   name: string, title: string, description: string, inputSchema: Schema,
-  annotations: typeof LETTURA, esegui: Strumento["esegui"],
-): Strumento => ({ name, title, description, inputSchema, annotations: { title, ...annotations }, esegui });
+  annotations: typeof LETTURA, esegui: Strumento["esegui"], letture: Strumento["letture"] = () => [],
+): Strumento => ({ name, title, description, inputSchema, annotations: { title, ...annotations }, letture, esegui });
+
+const ingredientiCitati = (a: Record<string, unknown>): string[] => ((a.ingredienti as Ingrediente[] | undefined) ?? []).map((i) => i.cibo);
 
 export const STRUMENTI: Strumento[] = [
   strumento("leggi_giorno", "Leggi un giorno del diario",
     "Mostra cosa è stato mangiato in un giorno, i totali e quanto manca agli obiettivi. Con fino_a dà i totali di più giorni.",
-    schemaGiorno, LETTURA, leggiGiorno),
+    schemaGiorno, LETTURA, leggiGiorno,
+    (env, a) => [letturaGiorno(env, a, FUSO_PROBABILE)]),
   strumento("leggi_obiettivi", "Leggi gli obiettivi",
-    "Mostra gli obiettivi giornalieri di energia e nutrienti, giorno per giorno.", schemaObiettivi, LETTURA, leggiObiettivi),
+    "Mostra gli obiettivi giornalieri di energia e nutrienti, giorno per giorno.", schemaObiettivi, LETTURA, leggiObiettivi,
+    (env) => [letturaObiettivi(env)]),
   strumento("cerca_cibo", "Cerca tra i miei cibi",
     "Cerca tra i prodotti e le ricette dell'utente (non nei database generali) e dà i riferimenti da usare negli altri strumenti.",
-    schemaCerca, LETTURA, cercaCibo),
+    schemaCerca, LETTURA, cercaCibo,
+    (env, a) => [letturaCibi(env, a)]),
   strumento("leggi_ricetta", "Leggi una ricetta",
-    "Mostra ingredienti, porzioni, nota e valori nutrizionali di una ricetta.", schemaRicetta, LETTURA, leggiRicetta),
+    "Mostra ingredienti, porzioni, nota e valori nutrizionali di una ricetta.", schemaRicetta, LETTURA, leggiRicetta,
+    (env, a) => [letturaRicetta(env, a)]),
   strumento("esporta_csv", "Esporta i prodotti in CSV",
     "Dà i prodotti dell'utente in formato CSV, a pagine, con testi e virgolette intatti. Il risultato si può reimportare con importa_csv.",
-    schemaEsporta, LETTURA, esportaCsv),
+    schemaEsporta, LETTURA, esportaCsv,
+    (env, a) => [letturaCsv(env, a)]),
   strumento("stato_comandi", "Stato dei comandi",
     "Dice se i comandi inviati sono in coda, applicati o rifiutati e perché. Usalo prima di dire che una modifica è riuscita.",
-    schemaStato, LETTURA, statoComandi),
+    schemaStato, LETTURA, statoComandi,
+    (env, a) => [letturaStato(env, a)]),
   strumento("aggiungi_al_diario", "Aggiungi al diario",
     `Aggiunge una o più voci al diario, anche un'intera giornata: vengono applicate tutte o nessuna. Per le voci manuali: indica sempre almeno energia, proteine, carboidrati e grassi: se non li conosci stimali e dillo all'utente. Un valore sconosciuto non va messo a 0.${NOTA_SCRITTURA}`,
-    schemaAggiungi, AGGIUNTA, aggiungiAlDiario),
+    schemaAggiungi, AGGIUNTA, aggiungiAlDiario,
+    (env, a) => [cercaCitati(env, (a.voci as VoceRichiesta[]).flatMap((v) => v.cibo ?? []))]),
   strumento("modifica_voce", "Modifica una voce del diario",
-    `Cambia quantità, pasto o data di una voce del diario.${NOTA_SCRITTURA}`, schemaModificaVoce, MODIFICA, modificaVoce),
+    `Cambia quantità, pasto o data di una voce del diario.${NOTA_SCRITTURA}`, schemaModificaVoce, MODIFICA, modificaVoce,
+    (env, a) => [letturaVoce(env, a)]),
   strumento("elimina_voce", "Elimina una voce del diario",
     `Elimina UNA voce del diario. Chiedi conferma all'utente se non l'ha chiesto chiaramente.${NOTA_SCRITTURA}`,
-    schemaElimina, MODIFICA, eliminaVoce),
+    schemaElimina, MODIFICA, eliminaVoce,
+    (env, a) => [letturaVoce(env, a)]),
   strumento("crea_prodotto", "Crea un prodotto",
     `Crea un prodotto con i valori per 100 g o 100 ml. Prima controlla con cerca_cibo che non esista già. Indica sempre almeno energia, proteine, carboidrati e grassi: se non li conosci stimali e dillo all'utente. Un valore sconosciuto non va messo a 0.${NOTA_SCRITTURA}`,
     schemaCreaProdotto, AGGIUNTA, creaProdotto),
   strumento("modifica_prodotto", "Modifica un prodotto",
     `Cambia solo i campi indicati di un prodotto; null cancella un valore. I giorni già registrati nel diario non cambiano.${NOTA_SCRITTURA}`,
-    schemaModificaProdotto, MODIFICA, modificaProdotto),
+    schemaModificaProdotto, MODIFICA, modificaProdotto,
+    (env, a) => [cercaCitati(env, [a.prodotto as string])]),
   strumento("importa_csv", "Importa prodotti da CSV",
     `Aggiunge prodotti da un testo CSV. L'esito dice per ogni riga: aggiunto, saltato perché già presente, errore. Non cambia i prodotti esistenti.${NOTA_SCRITTURA}`,
     schemaImporta, AGGIUNTA, importaCsv),
   strumento("crea_ricetta", "Crea una ricetta",
     `Crea una ricetta. Gli ingredienti possono essere prodotti appena inviati e ancora in coda (nuovo:<id>).${NOTA_SCRITTURA}`,
-    schemaCreaRicetta, AGGIUNTA, creaRicetta),
+    schemaCreaRicetta, AGGIUNTA, creaRicetta,
+    (env, a) => [cercaCitati(env, ingredientiCitati(a))]),
   strumento("modifica_ricetta", "Modifica una ricetta",
     `Cambia solo i campi indicati di una ricetta. I giorni già registrati nel diario non cambiano.${NOTA_SCRITTURA}`,
-    schemaModificaRicetta, MODIFICA, modificaRicetta),
+    schemaModificaRicetta, MODIFICA, modificaRicetta,
+    (env, a) => [cercaCitati(env, [a.ricetta as string, ...ingredientiCitati(a)])]),
   strumento("imposta_obiettivi", "Imposta gli obiettivi",
     `Cambia gli obiettivi giornalieri: solo quelli indicati.${NOTA_SCRITTURA}`, schemaImpostaObiettivi, MODIFICA, impostaObiettivi),
 ];

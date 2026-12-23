@@ -1,3 +1,4 @@
+import { firmaChiave } from "./accesso.ts";
 import { type Env, epocaAccesso, sha256 } from "./comuni.ts";
 import { STRUMENTI } from "./strumenti.ts";
 
@@ -31,7 +32,6 @@ export const ESEMPI: Record<string, Record<string, unknown>> = {
   imposta_obiettivi: { energia_kcal: 1, percentuali: { proteine: 20, carboidrati: 50, grassi: 30 }, altri: { fibre_g: 1 } },
 };
 
-const CHIAVE = "chiave-finta-usata-solo-per-il-riscaldamento";
 const ORIGINE = "https://riscaldamento.invalid";
 const valori = { energia_kcal: 1, proteine_g: 1, fibre_g: 1 };
 const giorni = ["lunedi", "martedi", "mercoledi", "giovedi", "venerdi", "sabato", "domenica"];
@@ -62,9 +62,9 @@ function databaseFinto(comune: Riga): D1Database {
 }
 
 /** All'avvio non si possono creare Request vere: basta un oggetto con ciò che il server usa. */
-function richiestaFinta(percorso: string, corpo: string, tipo: string): Request {
+function richiestaFinta(percorso: string, corpo: string, tipo: string, chiave: string): Request {
   const intestazioni: Record<string, string> = {
-    authorization: `Bearer ${CHIAVE}`, "content-type": tipo, "content-length": String(corpo.length), "mcp-protocol-version": "2025-11-25",
+    authorization: `Bearer ${chiave}`, "content-type": tipo, "content-length": String(corpo.length), "mcp-protocol-version": "2025-11-25",
   };
   const headers = { get: (n: string) => intestazioni[n.toLowerCase()] ?? null, has: (n: string) => n.toLowerCase() in intestazioni };
   return { url: ORIGINE + percorso, method: "POST", headers, body: {}, text: async () => corpo } as unknown as Request;
@@ -85,15 +85,16 @@ export async function riscalda(smista: (richiesta: Request, env: Env) => Promise
   try {
     if (db) riscaldaDatabase(db);
     const env = { CODICE_ACCESSO: "codice-finto-usato-solo-per-il-riscaldamento" } as Env;
+    const chiave = await firmaChiave(env, "chiave-finta-del-riscaldamento-1");
     env.DB = databaseFinto({
-      impronta: await sha256(CHIAVE), epoca: await epocaAccesso(env), scade: Number.MAX_SAFE_INTEGER, famiglia: "x", cliente: "x",
+      impronta: await sha256(chiave), epoca: await epocaAccesso(env), scade: Number.MAX_SAFE_INTEGER, famiglia: "x", cliente: "x",
       sostituisce: null, chiuso: null, copia: "x", json: '{"nome":"x"}', testo: "[]", csv: "x", n: 1, totale: 1, nome: "x", data: "2026-01-01",
       rif: "prodotto:1", liquido: 0, porzione: 1, confezione: 1, chiave: "1", id: "aaaaaaaaaa", strumento: "x", riassunto: "x",
       stato: "applicato", esito: '{"messaggio":"x"}', creato: 1, concluso: 1,
     });
     const giro = async (percorso: string, corpo: string, tipo = "application/json"): Promise<void> => {
       // Creare la risposta all'avvio è vietato: il giro finisce lì, quando il resto è già stato tradotto.
-      try { await smista(richiestaFinta(percorso, corpo, tipo), env); } catch { /* previsto */ }
+      try { await smista(richiestaFinta(percorso, corpo, tipo, chiave), env); } catch { /* previsto */ }
     };
     const mcp = (method: string, params: unknown) => giro("/mcp", JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }));
     for (let i = 0; i < GIRI; i++) {
