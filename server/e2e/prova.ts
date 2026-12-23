@@ -53,7 +53,8 @@ const uccidi = () => {
 };
 const attivita = shell(`cmd package resolve-activity --brief -c android.intent.category.LAUNCHER ${PACCHETTO}`).split("\n").at(-1)!.trim();
 const apri = () => shell(`am start -W -n ${attivita}`);
-const riduci = () => shell("input keyevent KEYCODE_HOME");
+/** Poi aspetta: se si riapre prima che Android l'abbia fermata, l'app non si accorge di essere tornata visibile. */
+const riduci = () => shell("input keyevent KEYCODE_HOME; sleep 2");
 
 /** Aspetta un testo; se non si vede, torna in cima e scorre tutta la schermata. */
 function vedi(regex: string, secondi = 8): string {
@@ -82,7 +83,7 @@ function database<T>(leggi: (db: DatabaseSync) => T): T {
     const cartella = mkdtempSync(join(tmpdir(), "db-"));
     try {
       for (const f of ["", "-wal", "-shm"]) {
-        const contenuto = execFileSync("adb", ["exec-out", `cat ${DATI}/databases/open_source_database.db${f} 2>/dev/null`], { maxBuffer: 256e6 });
+        const contenuto = execFileSync("adb", ["exec-out", `cat ${DATI}/databases/open_source_database.db${f} 2>/dev/null`], { maxBuffer: 256e6, timeout: 30_000, killSignal: "SIGKILL" });
         if (contenuto.length) writeFileSync(join(cartella, `d.db${f}`), contenuto);
       }
       const db = new DatabaseSync(join(cartella, "d.db"));
@@ -92,7 +93,7 @@ function database<T>(leggi: (db: DatabaseSync) => T): T {
         db.close();
       }
     } catch (e) {
-      if (i >= 4) throw e; // copiato mentre l'app scriveva
+      if (i >= 4) throw e; // copiato mentre l'app scriveva, o adb non ha più risposto
     }
   }
 }
@@ -208,9 +209,19 @@ async function prova(nome: string, fai: () => Promise<string | void>) {
 
 async function collegaTelefono() {
   const testo = await codiceTelefono(URL_SERVER, CODICE);
-  tocca("^Incolla$");
-  tocca("^Testo sotto il codice QR$");
-  shell(`input text '${testo}'`);
+  // Se l'emulatore è lento Android scarta parte dei tasti: si preme Collega solo con il testo intero.
+  for (let i = 0; ; i++) {
+    tocca("^Incolla$");
+    tocca("^Testo sotto il codice QR$");
+    await attendi(1500);
+    for (const pezzo of testo.match(/.{1,12}/g)!) shell(`input text '${pezzo}'`);
+    let intero = false;
+    for (let s = 0; s < 5 && !intero; s++) intero = testi().includes(testo);
+    if (intero) break;
+    pretendi(i < 3, "l'emulatore non riesce a scrivere il codice per intero");
+    scrivi(`        (codice scritto solo in parte dall'emulatore, tentativo ${i + 1})`);
+    tocca("^Annulla$");
+  }
   tocca("^Collega$");
   schermo("aspetta", "^Collegato$", "60");
 }
@@ -345,10 +356,8 @@ try {
     const v = (await leggi("leggi_obiettivi")).dati.obiettivi.giorni.domenica.valori;
     uguali([v.energia_kcal, v.fibre_g], [1850, 33], "obiettivi");
     uguali((await giorno()).obiettivi.energia_kcal?.obiettivo ?? null, 1850, "obiettivo nel giorno");
-    await attendi(1500);
-    shell("input swipe 540 700 540 1900 300");
+    vedi("/ 1.?850 kcal");
     scatta("07-obiettivi-nella-schermata-principale");
-    pretendi(testi().some((t) => /1.?850/.test(t)), `l'app non mostra il nuovo obiettivo: ${testi().join(" | ").slice(0, 400)}`);
   });
 
   await prova("una voce inesistente dà errore e non blocca i comandi successivi", async () => {
@@ -412,9 +421,7 @@ try {
       const righe = Array.from({ length: 150 }, (_, n) => `Lotto ${i} riga ${n},${n}`).join("\n");
       const grande = await manda("importa_csv", { csv: `Name,Energy (kcal)\n${righe}` });
       const voci = await manda("aggiungi_al_diario", { voci: [1, 2, 3].map((n) => ({ pasto: "Cena", manuale: { nome: `${nome}.${n}`, nutrienti: { energia_kcal: n } } })) });
-      // Sincronizza anche quando torna visibile: Android deve prima averla messa da parte davvero.
       riduci();
-      await attendi(2000);
       rete.ritardo = ms;
       rete.guasto = tipo;
       const processo = pid();
@@ -488,11 +495,20 @@ try {
     scatta("09-ultimi-comandi");
     const righe = conta("SELECT count(*) FROM ManualDiaryEntry");
     uguali(shell(`ls ${DATI}/no_backup/claude/backup`).split("\n").filter((f) => f.trim().endsWith(".db")).length, 5, "backup conservati");
-    tocca("^Ripristina$");
+    // I backup stanno in fondo: ci si va fino in fondo, così il pulsante non resta sotto la barra di Android.
+    for (let i = 0; i < 8; i++) shell("input swipe 540 1700 540 500 200");
+    schermo("tocca", "^Ripristina$", "10");
     scatta("10-conferma-ripristino");
     schermo("aspetta", "^Ripristinare questo backup", "10");
-    tocca("^Ripristina$");
-    schermo("aspetta", "^Colazione$", "90");
+    const prima = pid();
+    schermo("tocca", "^Ripristina$", "10");
+    // Si chiude da sola e la si riapre a mano: il ripristino si completa all'apertura.
+    for (let i = 0; pid() === prima; i++) {
+      pretendi(i < 40, "dopo Ripristina l'app non si chiude");
+      await attendi(250);
+    }
+    apri();
+    schermo("aspetta", "^Colazione$", "60");
     uguali(conta("SELECT count(*) FROM ManualDiaryEntry"), righe - 1, "voci dopo il ripristino");
     for (let i = 0; tutteLeVoci(await giorno()).some((v) => v.nome === "Prima del ripristino"); i++) {
       pretendi(i < 40, "la copia sul server non segue il ripristino");

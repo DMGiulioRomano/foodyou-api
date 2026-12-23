@@ -17,6 +17,15 @@ def adb(*argomenti):
     return subprocess.run(["adb", *argomenti], capture_output=True, timeout=60).stdout
 
 
+def fine_libera():
+    """In fondo c'è la barra di Android: copre ciò che le sta sotto e ne riceve i tocchi.
+
+    Conta l'altezza dello schermo: pannelli e finestre di dialogo sono più bassi.
+    """
+    altezza = int(re.findall(rb"\d+x(\d+)", adb("shell", "wm", "size"))[-1])
+    return altezza * 0.945
+
+
 def nodi():
     """Testi visibili con il centro del loro riquadro. Vuoto se la schermata sta cambiando."""
     grezzo = adb("exec-out", "uiautomator", "dump", "/dev/tty").decode("utf-8", "replace")
@@ -29,7 +38,8 @@ def nodi():
         if testo:
             x1, y1, x2, y2 = map(int, re.findall(r"-?\d+", nodo.get("bounds")))
             trovati.append((testo, (x1 + x2) // 2, (y1 + y2) // 2))
-    return trovati
+    limite = fine_libera()
+    return [(testo, x, y) for testo, x, y in trovati if y < limite]
 
 
 def aspetta(regex, secondi):
@@ -54,6 +64,9 @@ def main():
     elif comando == "tocca":
         testo, x, y = aspetta(resto[0], secondi)
         adb("shell", "input", "tap", str(x), str(y))
+        # Se un tocco va a vuoto, qui si vede dove è finito.
+        with open("prove/tocchi.txt", "a", encoding="utf-8") as f:
+            f.write(f"{time.strftime('%H:%M:%S')} '{testo}' in {x},{y}; libero fino a {fine_libera():.0f}\n")
         print("toccato:", testo)
     elif comando == "scatta":
         with open(resto[0], "wb") as f:

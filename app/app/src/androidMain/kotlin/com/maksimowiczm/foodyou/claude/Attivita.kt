@@ -1,9 +1,9 @@
 package com.maksimowiczm.foodyou.claude
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
-import android.content.Intent
 import android.os.Bundle
 import androidx.room.RoomDatabase
 import androidx.work.BackoffPolicy
@@ -123,10 +123,13 @@ internal class Attivita(
         private val TABELLE =
             arrayOf("Product", "Recipe", "RecipeIngredient", "Meal", "Measurement", "ManualDiaryEntry", "MeasurementSuggestion")
 
-        /** Chiude tutto e riapre l'app da capo: il database si può cambiare solo così. */
-        fun riavvia(context: Context): Nothing {
-            val avvio = checkNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName))
-            context.startActivity(Intent.makeRestartActivityTask(avvio.component))
+        /**
+         * Chiude l'app: il database si può cambiare solo alla prossima apertura. Non la riapre da
+         * sola perché ogni tanto Android affidava la nuova schermata al processo che stava per
+         * finire, e l'app restava chiusa senza dirlo.
+         */
+        fun chiudi(context: Context): Nothing {
+            context.getSystemService(ActivityManager::class.java).appTasks.forEach { it.finishAndRemoveTask() }
             Runtime.getRuntime().exit(0)
             error("Il processo è terminato")
         }
