@@ -61,6 +61,12 @@ Un subagente che non ha scritto il codice lo ha confrontato con l'incarico. Ha s
 
 Collegamento, sincronizzazione del telefono e pagina di gestione: massimo 5,7 ms a caldo (45 chiamate per riga) e 5,3 a freddo.
 
+## Da provare al passo 5, sull'OPPO, con dati finti
+
+- [ ] **Ripristina**: l'app si chiude, avvisa, la si riapre a mano e i dati sono quelli giusti.
+- [ ] **Pulsanti in basso nei pannelli**, come «Delete entry»: non sono coperti dalla barra di Android.
+- [ ] **Sincronizzazione ad app chiusa**.
+
 ## Non provato
 
 - **Claude vero**, dal telefono e dal sito: la prova usa il client MCP ufficiale.
