@@ -84,6 +84,14 @@ jobs:
           key: compilazione-${{ runner.os }}-${{ hashFiles('app/**') }}
           restore-keys: compilazione-${{ runner.os }}-
 
+      # I test dell'app scaricano da soli un Android intero da Maven, che a volte lo rifiuta.
+      - name: Recupera l'Android per i test
+        id: android-test
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: android-test-${{ runner.os }}-${{ hashFiles('app/gradle/libs.versions.toml') }}
+
       - name: Prova l'app e crea l'APK release
         run: strumenti/compila-release.sh
 
@@ -98,6 +106,13 @@ jobs:
             ~/.gradle/caches/jars-9
             ~/.gradle/caches/8.13
           key: ${{ steps.librerie.outputs.cache-primary-key }}
+
+      - name: Conserva l'Android per i test
+        if: steps.android-test.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: ${{ steps.android-test.outputs.cache-primary-key }}
 
       - name: Conserva i risultati di compilazione
         if: steps.compilazione.outputs.cache-hit != 'true'
