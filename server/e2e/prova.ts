@@ -83,7 +83,7 @@ function database<T>(leggi: (db: DatabaseSync) => T): T {
     const cartella = mkdtempSync(join(tmpdir(), "db-"));
     try {
       for (const f of ["", "-wal", "-shm"]) {
-        const contenuto = execFileSync("adb", ["exec-out", `cat ${DATI}/databases/open_source_database.db${f} 2>/dev/null`], { maxBuffer: 256e6 });
+        const contenuto = execFileSync("adb", ["exec-out", `cat ${DATI}/databases/open_source_database.db${f} 2>/dev/null`], { maxBuffer: 256e6, timeout: 30_000, killSignal: "SIGKILL" });
         if (contenuto.length) writeFileSync(join(cartella, `d.db${f}`), contenuto);
       }
       const db = new DatabaseSync(join(cartella, "d.db"));
@@ -93,7 +93,7 @@ function database<T>(leggi: (db: DatabaseSync) => T): T {
         db.close();
       }
     } catch (e) {
-      if (i >= 4) throw e; // copiato mentre l'app scriveva
+      if (i >= 4) throw e; // copiato mentre l'app scriveva, o adb non ha più risposto
     }
   }
 }
