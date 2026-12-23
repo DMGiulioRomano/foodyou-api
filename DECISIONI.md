@@ -41,7 +41,6 @@ Una riga per scelta, con il motivo. Le più recenti in fondo.
 | 2026-12-23 | L'app invia la copia a blocchi da 60 KB invece di 400 | 400 KB usavano 24 ms di CPU su Cloudflare, 60 KB meno di 6 |
 | 2026-12-23 | Il server rimanda da `http` a `https` e rifiuta gli invii non cifrati | `workers.dev` risponde anche in chiaro: il codice di accesso non deve mai viaggiare così |
 | 2026-12-23 | Niente spazio KV per OAuth | Codici e autorizzazioni stanno già nel database, che ha la giurisdizione `eu` |
-| 2026-12-23 | Dopo un ripristino l'app viene chiusa e riaperta da un processo separato (`RiavvioActivity`) | Riaprendosi da sola, ogni tanto restava chiusa: Android affidava la nuova schermata al processo che stava per finire. Nel processo separato l'app non si avvia, così il database resta di un processo solo |
 
 ## Unire un aggiornamento futuro di Food You
 

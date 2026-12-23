@@ -3,6 +3,7 @@ package com.maksimowiczm.foodyou.claude
 import android.app.Activity
 import android.app.Application
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import androidx.room.RoomDatabase
 import androidx.work.BackoffPolicy
@@ -121,6 +122,14 @@ internal class Attivita(
         private const val DOPO_MODIFICA = "claude-dopo-modifica"
         private val TABELLE =
             arrayOf("Product", "Recipe", "RecipeIngredient", "Meal", "Measurement", "ManualDiaryEntry", "MeasurementSuggestion")
+
+        /** Chiude tutto e riapre l'app da capo: il database si può cambiare solo così. */
+        fun riavvia(context: Context): Nothing {
+            val avvio = checkNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName))
+            context.startActivity(Intent.makeRestartActivityTask(avvio.component))
+            Runtime.getRuntime().exit(0)
+            error("Il processo è terminato")
+        }
     }
 }
 
