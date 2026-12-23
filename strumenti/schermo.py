@@ -64,6 +64,9 @@ def main():
     elif comando == "tocca":
         testo, x, y = aspetta(resto[0], secondi)
         adb("shell", "input", "tap", str(x), str(y))
+        # Se un tocco va a vuoto, qui si vede dove è finito.
+        with open("prove/tocchi.txt", "a", encoding="utf-8") as f:
+            f.write(f"{time.strftime('%H:%M:%S')} '{testo}' in {x},{y}; libero fino a {fine_libera():.0f}\n")
         print("toccato:", testo)
     elif comando == "scatta":
         with open(resto[0], "wb") as f:

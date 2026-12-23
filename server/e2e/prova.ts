@@ -495,7 +495,9 @@ try {
     scatta("09-ultimi-comandi");
     const righe = conta("SELECT count(*) FROM ManualDiaryEntry");
     uguali(shell(`ls ${DATI}/no_backup/claude/backup`).split("\n").filter((f) => f.trim().endsWith(".db")).length, 5, "backup conservati");
-    tocca("^Ripristina$");
+    // I backup stanno in fondo: ci si va fino in fondo, così il pulsante non resta sotto la barra di Android.
+    for (let i = 0; i < 8; i++) shell("input swipe 540 1700 540 500 200");
+    schermo("tocca", "^Ripristina$", "10");
     scatta("10-conferma-ripristino");
     schermo("aspetta", "^Ripristinare questo backup", "10");
     tocca("^Ripristina$");
