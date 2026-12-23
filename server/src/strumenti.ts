@@ -21,7 +21,7 @@ interface Strumento {
   description: string;
   inputSchema: Schema;
   annotations: Record<string, boolean | string>;
-  esegui: (env: Env, argomenti: Record<string, unknown>) => Promise<string[]>;
+  esegui: (env: Env, argomenti: Record<string, unknown>, contesto: Contesto) => Promise<string[]>;
 }
 
 const LETTURA = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
@@ -89,8 +89,12 @@ interface Contesto {
   intestazione: Record<string, unknown>;
 }
 
-async function leggiContesto(env: Env): Promise<Contesto> {
-  const [stato, copia, attesa, rifiutati] = await env.DB.batch<Record<string, string | number | null>>([
+/**
+ * Ciò che serve a ogni strumento. Si legge nello stesso viaggio che controlla la chiave di Claude: ogni
+ * viaggio verso il database costa CPU, e il limite è 10 ms per richiesta.
+ */
+export function istruzioniContesto(env: Env): D1PreparedStatement[] {
+  return [
     env.DB.prepare("SELECT chiave, valore FROM stato UNION ALL SELECT 'telefono', nome FROM telefono"),
     env.DB.prepare("SELECT tipo, json FROM copia WHERE tipo = 'info' UNION ALL SELECT tipo, json FROM copia WHERE tipo = 'pasti'"),
     env.DB.prepare("SELECT id, strumento, riassunto, creato FROM comandi WHERE stato = 'in_coda' ORDER BY seq LIMIT 50"),
@@ -98,7 +102,11 @@ async function leggiContesto(env: Env): Promise<Contesto> {
       `SELECT id, strumento, riassunto, creato, esito FROM comandi WHERE stato = 'rifiutato' AND concluso > ?1
        ORDER BY seq DESC LIMIT 5`,
     ).bind(adesso() - 24 * 3600),
-  ]);
+  ];
+}
+
+export function componiContesto(letti: D1Result<Record<string, string | number | null>>[]): Contesto {
+  const [stato, copia, attesa, rifiutati] = letti;
   const valori = Object.fromEntries(stato!.results.map((r) => [String(r.chiave), String(r.valore)]));
   const documenti = Object.fromEntries(copia!.results.map((r) => [String(r.tipo), String(r.json)]));
   const info = JSON.parse(documenti.info ?? "{}") as { fuso?: string };
@@ -172,6 +180,10 @@ function trovaPasto(testo: string, pasti: Pasto[]): Pasto {
 }
 
 const comeTesto = (valore: unknown): string => JSON.stringify(valore);
+
+/** Aggiunge un campo il cui valore è già testo JSON valido (lo garantisce il database), senza rileggerlo. */
+const conGrezzo = (oggetto: Record<string, unknown>, nome: string, json: string): string =>
+  `${comeTesto({ ...oggetto, [nome]: 0 }).slice(0, -2)}${json}}`;
 
 function verifica(argomenti: Record<string, unknown>, schema: Schema): void {
   const problema = controlla(argomenti, schema);
@@ -312,9 +324,8 @@ const schemaGiorno = oggettoChiuso({
   tutti_i_nutrienti: { type: "boolean", description: "true per confrontare anche vitamine e minerali con gli obiettivi." },
 });
 
-async function leggiGiorno(env: Env, a: Record<string, unknown>): Promise<string[]> {
+async function leggiGiorno(env: Env, a: Record<string, unknown>, contesto: Contesto): Promise<string[]> {
   verifica(a, schemaGiorno);
-  const contesto = await leggiContesto(env);
   const giorno = dataVera(a.data, contesto.fuso);
   if (a.fino_a !== undefined) return leggiPeriodo(env, contesto, giorno, dataVera(a.fino_a, contesto.fuso));
   const righe = await env.DB.prepare(
@@ -380,11 +391,10 @@ async function leggiPeriodo(env: Env, contesto: Contesto, da: string, a: string)
 
 const schemaObiettivi = oggettoChiuso({});
 
-async function leggiObiettivi(env: Env, a: Record<string, unknown>): Promise<string[]> {
+async function leggiObiettivi(env: Env, a: Record<string, unknown>, contesto: Contesto): Promise<string[]> {
   verifica(a, schemaObiettivi);
-  const contesto = await leggiContesto(env);
   const riga = await env.DB.prepare("SELECT json FROM copia WHERE tipo = 'obiettivi'").first<{ json: string }>();
-  return [comeTesto({ ...contesto.intestazione, obiettivi: riga ? JSON.parse(riga.json) : null })];
+  return [conGrezzo(contesto.intestazione, "obiettivi", riga?.json ?? "null")];
 }
 
 const RISULTATI_PER_PAGINA = 20;
@@ -395,9 +405,8 @@ const schemaCerca = oggettoChiuso({
   pagina: { type: "integer", minimum: 1, maximum: 1000 },
 });
 
-async function cercaCibo(env: Env, a: Record<string, unknown>): Promise<string[]> {
+async function cercaCibo(env: Env, a: Record<string, unknown>, contesto: Contesto): Promise<string[]> {
   verifica(a, schemaCerca);
-  const contesto = await leggiContesto(env);
   const testo = normalizza((a.testo as string | undefined) ?? "");
   const parole = testo.split(" ").filter(Boolean).slice(0, 10);
   const pagina = (a.pagina as number | undefined) ?? 1;
@@ -417,13 +426,12 @@ async function cercaCibo(env: Env, a: Record<string, unknown>): Promise<string[]
      LIMIT ${RISULTATI_PER_PAGINA} OFFSET ?4`,
   ).bind(tipi[0], tipi.at(-1), testo, (pagina - 1) * RISULTATI_PER_PAGINA, ...parole).all<{ json: string; totale: number }>();
   const totale = righe.results[0]?.totale ?? 0;
-  return [comeTesto({
+  return [conGrezzo({
     ...contesto.intestazione,
     trovati: totale, pagina,
     ...(totale > pagina * RISULTATI_PER_PAGINA ? { pagina_successiva: pagina + 1 } : {}),
-    risultati: righe.results.map((r) => JSON.parse(r.json)),
     ...(righe.results.length === 0 ? { suggerimento: "Prova con una sola parola, o controlla se il cibo è tra i comandi in attesa." } : {}),
-  })];
+  }, "risultati", `[${righe.results.map((r) => r.json).join(",")}]`)];
 }
 
 const schemaRicetta = oggettoChiuso(
@@ -431,9 +439,8 @@ const schemaRicetta = oggettoChiuso(
   ["ricetta"],
 );
 
-async function leggiRicetta(env: Env, a: Record<string, unknown>): Promise<string[]> {
+async function leggiRicetta(env: Env, a: Record<string, unknown>, contesto: Contesto): Promise<string[]> {
   verifica(a, schemaRicetta);
-  const contesto = await leggiContesto(env);
   const chiesta = a.ricetta as string;
   const chiave = /^ricetta:(\d+)$/.exec(chiesta)?.[1];
   const righe = chiave
@@ -446,7 +453,7 @@ async function leggiRicetta(env: Env, a: Record<string, unknown>): Promise<strin
   if (righe.results.length > 1) {
     throw new ErroreUso(`Più ricette hanno questo nome: ${righe.results.map((r) => `ricetta:${r.chiave}`).join(", ")}. Usa il riferimento.`);
   }
-  return [comeTesto({ ...contesto.intestazione, ricetta: JSON.parse(righe.results[0]!.json) })];
+  return [conGrezzo(contesto.intestazione, "ricetta", righe.results[0]!.json)];
 }
 
 const CARATTERI_CSV = 60_000;
@@ -454,9 +461,8 @@ const schemaEsporta = oggettoChiuso({
   continua_da: { type: "integer", minimum: 0, description: "Valore ricevuto dalla pagina precedente. Non metterlo la prima volta." },
 });
 
-async function esportaCsv(env: Env, a: Record<string, unknown>): Promise<string[]> {
+async function esportaCsv(env: Env, a: Record<string, unknown>, contesto: Contesto): Promise<string[]> {
   verifica(a, schemaEsporta);
-  const contesto = await leggiContesto(env);
   const dopo = (a.continua_da as number | undefined) ?? 0;
   // Il database ferma la pagina prima di superare il limite di testo leggibile da Claude.
   const righe = await env.DB.prepare(
@@ -483,9 +489,8 @@ const schemaStato = oggettoChiuso({
   limite: { type: "integer", minimum: 1, maximum: 50, description: "Quanti comandi recenti mostrare (predefinito 10)." },
 });
 
-async function statoComandi(env: Env, a: Record<string, unknown>): Promise<string[]> {
+async function statoComandi(env: Env, a: Record<string, unknown>, contesto: Contesto): Promise<string[]> {
   verifica(a, schemaStato);
-  const contesto = await leggiContesto(env);
   const comandi = a.id
     ? await env.DB.prepare("SELECT * FROM comandi WHERE id = ?1").bind(a.id).all<Record<string, string | number | null>>()
     : await env.DB.prepare(
@@ -543,9 +548,8 @@ interface VoceRichiesta {
   manuale?: { nome: string; nutrienti: Record<string, number> };
 }
 
-async function aggiungiAlDiario(env: Env, a: Record<string, unknown>): Promise<string[]> {
+async function aggiungiAlDiario(env: Env, a: Record<string, unknown>, contesto: Contesto): Promise<string[]> {
   verifica(a, schemaAggiungi);
-  const contesto = await leggiContesto(env);
   if (contesto.pasti.length === 0 && contesto.collegato) throw new ErroreUso("Il telefono non ha ancora inviato i dati: apri l'app e riprova.");
   const voci = a.voci as VoceRichiesta[];
   const citati = await cibiCitati(env, voci.flatMap((v) => v.cibo ?? []));
@@ -593,9 +597,8 @@ const schemaModificaVoce = oggettoChiuso({
   },
 }, ["voce", "nome"]);
 
-async function modificaVoce(env: Env, a: Record<string, unknown>): Promise<string[]> {
+async function modificaVoce(env: Env, a: Record<string, unknown>, contesto: Contesto): Promise<string[]> {
   verifica(a, schemaModificaVoce);
-  const contesto = await leggiContesto(env);
   const rif = a.voce as string;
   const manuale = rif.startsWith("manuale:");
   if (manuale && (a.quantita !== undefined || a.unita !== undefined)) throw new ErroreUso("Le voci manuali non hanno quantità: modifica i valori con manuale.nutrienti.");
@@ -627,9 +630,8 @@ const schemaElimina = oggettoChiuso({
   nome: nomeAtteso,
 }, ["voce", "nome"]);
 
-async function eliminaVoce(env: Env, a: Record<string, unknown>): Promise<string[]> {
+async function eliminaVoce(env: Env, a: Record<string, unknown>, contesto: Contesto): Promise<string[]> {
   verifica(a, schemaElimina);
-  const contesto = await leggiContesto(env);
   const attuale = await voceNellaCopia(env, a.voce as string);
   return accoda(env, contesto, {
     strumento: "elimina_voce", argomenti: { voce: a.voce, nome: a.nome },
@@ -655,10 +657,9 @@ function controllaPer100(nutrienti: Record<string, number | null> | undefined): 
 
 const schemaCreaProdotto = oggettoChiuso(campiProdotto(false), ["nome", "nutrienti"]);
 
-async function creaProdotto(env: Env, a: Record<string, unknown>): Promise<string[]> {
+async function creaProdotto(env: Env, a: Record<string, unknown>, contesto: Contesto): Promise<string[]> {
   verifica(a, schemaCreaProdotto);
   controllaPer100(a.nutrienti as Record<string, number>);
-  const contesto = await leggiContesto(env);
   const avvisi: string[] = [];
   avvisaMancanti(a.nome as string, a.nutrienti as Record<string, unknown>, avvisi);
   return accoda(env, contesto, {
@@ -673,12 +674,11 @@ const schemaModificaProdotto = oggettoChiuso({
   ...campiProdotto(true),
 }, ["prodotto"]);
 
-async function modificaProdotto(env: Env, a: Record<string, unknown>): Promise<string[]> {
+async function modificaProdotto(env: Env, a: Record<string, unknown>, contesto: Contesto): Promise<string[]> {
   verifica(a, schemaModificaProdotto);
   controllaPer100(a.nutrienti as Record<string, number | null> | undefined);
   const { prodotto, ...cambia } = a;
   if (Object.keys(cambia).length === 0) throw new ErroreUso("Indica almeno una cosa da cambiare.");
-  const contesto = await leggiContesto(env);
   const attuale = (await cibiCitati(env, [prodotto as string])).get(prodotto as string);
   return accoda(env, contesto, {
     strumento: "modifica_prodotto", argomenti: a,
@@ -695,9 +695,8 @@ const schemaImporta = oggettoChiuso({
   ripeti,
 }, ["csv"]);
 
-async function importaCsv(env: Env, a: Record<string, unknown>): Promise<string[]> {
+async function importaCsv(env: Env, a: Record<string, unknown>, contesto: Contesto): Promise<string[]> {
   verifica(a, schemaImporta);
-  const contesto = await leggiContesto(env);
   return accoda(env, contesto, {
     strumento: "importa_csv", argomenti: { csv: a.csv }, ripeti: a.ripeti === true,
     riassunto: `Importa prodotti da un testo CSV di ${(a.csv as string).length} caratteri`,
@@ -715,9 +714,8 @@ interface Ingrediente { cibo: string; quantita: number; unita: string }
 
 const schemaCreaRicetta = oggettoChiuso(campiRicetta, ["nome", "porzioni", "ingredienti"]);
 
-async function creaRicetta(env: Env, a: Record<string, unknown>): Promise<string[]> {
+async function creaRicetta(env: Env, a: Record<string, unknown>, contesto: Contesto): Promise<string[]> {
   verifica(a, schemaCreaRicetta);
-  const contesto = await leggiContesto(env);
   const elenco = a.ingredienti as Ingrediente[];
   const citati = await cibiCitati(env, elenco.map((i) => i.cibo));
   const avvisi: string[] = [];
@@ -736,11 +734,10 @@ const schemaModificaRicetta = oggettoChiuso({
   ingredienti: { ...ingredienti, description: "Elenco COMPLETO dei nuovi ingredienti: sostituisce quello attuale. Leggilo prima con leggi_ricetta." },
 }, ["ricetta"]);
 
-async function modificaRicetta(env: Env, a: Record<string, unknown>): Promise<string[]> {
+async function modificaRicetta(env: Env, a: Record<string, unknown>, contesto: Contesto): Promise<string[]> {
   verifica(a, schemaModificaRicetta);
   const { ricetta, liquida, ...cambia } = a;
   if (Object.keys(cambia).length === 0 && liquida === undefined) throw new ErroreUso("Indica almeno una cosa da cambiare.");
-  const contesto = await leggiContesto(env);
   const elenco = (a.ingredienti as Ingrediente[] | undefined) ?? [];
   if (elenco.some((i) => i.cibo === ricetta)) throw new ErroreUso("Una ricetta non può contenere se stessa.");
   const citati = await cibiCitati(env, [ricetta as string, ...elenco.map((i) => i.cibo)]);
@@ -775,7 +772,7 @@ const schemaImpostaObiettivi = oggettoChiuso({
   altri: schemaNutrienti("Altri obiettivi giornalieri (fibre, sale, vitamine…): solo quelli che cambiano.", false, true),
 });
 
-async function impostaObiettivi(env: Env, a: Record<string, unknown>): Promise<string[]> {
+async function impostaObiettivi(env: Env, a: Record<string, unknown>, contesto: Contesto): Promise<string[]> {
   verifica(a, schemaImpostaObiettivi);
   if (a.grammi && a.percentuali) throw new ErroreUso("Usa grammi oppure percentuali, non entrambi.");
   if (a.percentuali) {
@@ -790,7 +787,6 @@ async function impostaObiettivi(env: Env, a: Record<string, unknown>): Promise<s
       throw new ErroreUso(`Quei grammi danno ${Math.round(kcal)} kcal, non ${a.energia_kcal as number}: indica solo i grammi, oppure energia e percentuali.`);
     }
   }
-  const contesto = await leggiContesto(env);
   const parti = [
     ...(a.energia_kcal !== undefined ? [`energia ${a.energia_kcal as number} kcal`] : []),
     ...(a.grammi ? Object.entries(a.grammi).map(([n, v]) => `${n.replace("_g", "")} ${v as number} g`) : []),

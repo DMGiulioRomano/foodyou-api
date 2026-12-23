@@ -1,6 +1,6 @@
 import { controllaClaude } from "./accesso.ts";
 import { corpoLimitato, type Env, rispostaJson } from "./comuni.ts";
-import { ErroreUso, ISTRUZIONI, STRUMENTI } from "./strumenti.ts";
+import { componiContesto, ErroreUso, istruzioniContesto, ISTRUZIONI, STRUMENTI } from "./strumenti.ts";
 
 // Il protocollo serve in due forme: quella con "initialize" (fino al 2025-11-25) e
 // quella senza sessione (dal 2026-07-28). Claude può usare l'una o l'altra.
@@ -23,8 +23,8 @@ export async function rispondiMcp(richiesta: Request, env: Env, origine: string)
   if (provenienza && !["https://claude.ai", "https://claude.com", origine].includes(provenienza)) {
     return rispostaJson({ errore: "origine_non_ammessa" }, 403);
   }
-  const rifiuto = await controllaClaude(richiesta, env, origine);
-  if (rifiuto) return rifiuto;
+  const accesso = await controllaClaude(richiesta, env, origine, istruzioniContesto(env));
+  if (accesso.rifiuto) return accesso.rifiuto;
   if (richiesta.method !== "POST") return rispostaJson({ errore: "metodo_non_ammesso" }, 405, { Allow: "POST" });
 
   const testo = await corpoLimitato(richiesta, MASSIMO_RICHIESTA);
@@ -94,7 +94,7 @@ export async function rispondiMcp(richiesta: Request, env: Env, origine: string)
       const strumento = STRUMENTI.find((s) => s.name === parametri.name);
       if (!strumento) return errore(id, -32602, "Strumento sconosciuto");
       try {
-        const testi = await strumento.esegui(env, oggetto(parametri.arguments));
+        const testi = await strumento.esegui(env, oggetto(parametri.arguments), componiContesto(accesso.letti));
         return riesce({ content: testi.map((text) => ({ type: "text", text })), isError: false });
       } catch (e) {
         // Gli errori d'uso sono spiegati a Claude; di quelli imprevisti si dice solo che ci sono.

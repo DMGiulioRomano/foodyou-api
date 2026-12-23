@@ -303,10 +303,16 @@ interface RigaToken {
   chiuso: number | null;
 }
 
+const CERCA_TOKEN = "SELECT famiglia, cliente, epoca, scade, sostituisce, chiuso FROM token WHERE impronta = ?1 AND tipo = ?2";
+
 async function cercaToken(env: Env, testo: string, tipo: "accesso" | "rinnovo"): Promise<RigaToken | null> {
   const riga = await env.DB.prepare(
-    "SELECT famiglia, cliente, epoca, scade, sostituisce, chiuso FROM token WHERE impronta = ?1 AND tipo = ?2",
+    CERCA_TOKEN,
   ).bind(await sha256(testo), tipo).first<RigaToken>();
+  return tokenValido(env, riga);
+}
+
+async function tokenValido(env: Env, riga: RigaToken | null | undefined): Promise<RigaToken | null> {
   return riga && riga.scade > adesso() && riga.epoca === (await epocaAccesso(env)) ? riga : null;
 }
 
@@ -363,19 +369,30 @@ export function chiaveRicevuta(richiesta: Request): string | null {
   return /^Bearer ([A-Za-z0-9_-]{20,200})$/i.exec(richiesta.headers.get("Authorization") ?? "")?.[1] ?? null;
 }
 
-/** Restituisce null se la richiesta è autorizzata, altrimenti la risposta di rifiuto. */
-export async function controllaClaude(richiesta: Request, env: Env, origine: string): Promise<Response | null> {
+/**
+ * Controlla la chiave di Claude e, nello stesso viaggio verso il database, esegue le [letture] indicate.
+ * Se la chiave non vale restituisce solo la risposta di rifiuto: ciò che è stato letto si butta.
+ */
+export async function controllaClaude(
+  richiesta: Request, env: Env, origine: string, letture: D1PreparedStatement[],
+): Promise<{ rifiuto: Response } | { rifiuto: null; letti: D1Result<Record<string, string | number | null>>[] }> {
   const chiave = chiaveRicevuta(richiesta);
-  const riga = chiave ? await cercaToken(env, chiave, "accesso") : null;
-  if (riga) {
-    await chiudiPrecedente(env, riga);
-    return null;
+  if (chiave) {
+    const [trovato, ...letti] = await env.DB.batch<Record<string, string | number | null>>([
+      env.DB.prepare(CERCA_TOKEN).bind(await sha256(chiave), "accesso"), ...letture,
+    ]);
+    const riga = await tokenValido(env, trovato!.results[0] as unknown as RigaToken | undefined);
+    if (riga) {
+      await chiudiPrecedente(env, riga);
+      return { rifiuto: null, letti };
+    }
   }
   const errore = richiesta.headers.has("Authorization") ? 'error="invalid_token", ' : "";
-  return rispostaJson({ error: "invalid_token", error_description: "Autorizzazione mancante o scaduta" }, 401, {
+  const rifiuto = rispostaJson({ error: "invalid_token", error_description: "Autorizzazione mancante o scaduta" }, 401, {
     "WWW-Authenticate":
       `Bearer ${errore}resource_metadata="${origine}/.well-known/oauth-protected-resource/mcp", scope="diario"`,
   });
+  return { rifiuto };
 }
 
 export async function paginaGestione(richiesta: Request, env: Env, url: URL): Promise<Response> {

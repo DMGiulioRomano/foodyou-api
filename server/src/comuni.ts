@@ -88,8 +88,13 @@ export async function apri<T>(env: Env, uso: string, sigillato: string): Promise
 
 /** Cambia quando cambia il codice di accesso: così cambiarlo scollega tutto. */
 export async function epocaAccesso(env: Env): Promise<string> {
-  return (await firma(env, "epoca", "")).slice(0, 16);
+  // Il codice cambia solo pubblicando di nuovo: finché è lo stesso non serve rifare la firma.
+  if (ultimaEpoca?.codice !== env.CODICE_ACCESSO) {
+    ultimaEpoca = { codice: env.CODICE_ACCESSO, epoca: (await firma(env, "epoca", "")).slice(0, 16) };
+  }
+  return ultimaEpoca!.epoca;
 }
+let ultimaEpoca: { codice: string | undefined; epoca: string } | null = null;
 
 const INTESTAZIONI = {
   "Cache-Control": "no-store",
