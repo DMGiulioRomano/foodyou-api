@@ -406,11 +406,13 @@ try {
     const casi: [Guasto, number][] = [["uccidi prima della conferma", 0], ["uccidi dopo la conferma", 0], ...[0, 300, 500, 700, 900, 1100, 1300, 1600, 2000].map((ms): [Guasto, number] => ["uccidi mentre applica", ms])];
     for (const [i, [tipo, ms]] of casi.entries()) {
       const nome = `Interruzione ${i}`;
+      // L'app sincronizza da sola 3 secondi dopo ogni modifica: con la rete accesa potrebbe ritirare
+      // i comandi appena accodati prima che il guasto sia pronto.
+      rete.guasto = "spenta";
       const righe = Array.from({ length: 150 }, (_, n) => `Lotto ${i} riga ${n},${n}`).join("\n");
       const grande = await manda("importa_csv", { csv: `Name,Energy (kcal)\n${righe}` });
       const voci = await manda("aggiungi_al_diario", { voci: [1, 2, 3].map((n) => ({ pasto: "Cena", manuale: { nome: `${nome}.${n}`, nutrienti: { energia_kcal: n } } })) });
-      // L'app sincronizza quando torna visibile: se si riapre prima che Android l'abbia davvero
-      // messa da parte non se ne accorge, e il guasto non troverebbe niente da interrompere.
+      // Sincronizza anche quando torna visibile: Android deve prima averla messa da parte davvero.
       riduci();
       await attendi(2000);
       rete.ritardo = ms;
