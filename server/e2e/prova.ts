@@ -500,8 +500,15 @@ try {
     schermo("tocca", "^Ripristina$", "10");
     scatta("10-conferma-ripristino");
     schermo("aspetta", "^Ripristinare questo backup", "10");
-    tocca("^Ripristina$");
-    schermo("aspetta", "^Colazione$", "90");
+    const prima = pid();
+    schermo("tocca", "^Ripristina$", "10");
+    // Si chiude da sola e la si riapre a mano: il ripristino si completa all'apertura.
+    for (let i = 0; pid() === prima; i++) {
+      pretendi(i < 40, "dopo Ripristina l'app non si chiude");
+      await attendi(250);
+    }
+    apri();
+    schermo("aspetta", "^Colazione$", "60");
     uguali(conta("SELECT count(*) FROM ManualDiaryEntry"), righe - 1, "voci dopo il ripristino");
     for (let i = 0; tutteLeVoci(await giorno()).some((v) => v.nome === "Prima del ripristino"); i++) {
       pretendi(i < 40, "la copia sul server non segue il ripristino");
