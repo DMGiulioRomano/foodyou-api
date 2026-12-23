@@ -409,7 +409,10 @@ try {
       const righe = Array.from({ length: 150 }, (_, n) => `Lotto ${i} riga ${n},${n}`).join("\n");
       const grande = await manda("importa_csv", { csv: `Name,Energy (kcal)\n${righe}` });
       const voci = await manda("aggiungi_al_diario", { voci: [1, 2, 3].map((n) => ({ pasto: "Cena", manuale: { nome: `${nome}.${n}`, nutrienti: { energia_kcal: n } } })) });
+      // L'app sincronizza quando torna visibile: se si riapre prima che Android l'abbia davvero
+      // messa da parte non se ne accorge, e il guasto non troverebbe niente da interrompere.
       riduci();
+      await attendi(2000);
       rete.ritardo = ms;
       rete.guasto = tipo;
       const processo = pid();
