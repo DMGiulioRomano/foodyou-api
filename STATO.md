@@ -4,7 +4,7 @@ Aggiornato il 2026-12-23, Parte B: server pubblicato e misurato su Cloudflare co
 
 ## Fatto e provato
 
-La prova completa gira su GitHub Actions con un solo comando (`strumenti/prova-completa.sh`): server locale, app release nell'emulatore Android 11 e client MCP ufficiale al posto di Claude, con dati inventati. L'[esecuzione 51313717686](https://github.com/DMGiulioRomano/foodyou-api/actions/runs/51313717686), con il server alleggerito, è riuscita in tutti i 20 scenari. Le due precedenti erano fallite nello scenario dell'app interrotta: la sincronizzazione automatica dell'app ritirava i comandi prima dell'interruzione. Era un difetto della prova, corretto. Gli screenshot sono stati guardati solo nella [prova della Parte A](https://github.com/DMGiulioRomano/foodyou-api/actions/runs/51111679456).
+La prova completa gira su GitHub Actions con un solo comando (`strumenti/prova-completa.sh`): server locale, app release nell'emulatore Android 11 e client MCP ufficiale al posto di Claude, con dati inventati. L'[esecuzione 51313717686](https://github.com/DMGiulioRomano/foodyou-api/actions/runs/51313717686), con il server alleggerito, è riuscita in tutti i 20 scenari. Le due precedenti erano fallite nello scenario dell'app interrotta, per due difetti della prova: riapriva l'app prima che Android l'avesse messa da parte, oppure la sincronizzazione automatica ritirava i comandi prima dell'interruzione. Corretti: lo scenario è poi riuscito in 7 esecuzioni su 7. Ripetendo la prova sono emersi altri due difetti nel modo in cui legge e tocca lo schermo. Gli screenshot sono stati guardati solo nella [prova della Parte A](https://github.com/DMGiulioRomano/foodyou-api/actions/runs/51111679456).
 
 | Cosa | Come è provato |
 | --- | --- |

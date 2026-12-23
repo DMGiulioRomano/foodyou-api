@@ -345,10 +345,8 @@ try {
     const v = (await leggi("leggi_obiettivi")).dati.obiettivi.giorni.domenica.valori;
     uguali([v.energia_kcal, v.fibre_g], [1850, 33], "obiettivi");
     uguali((await giorno()).obiettivi.energia_kcal?.obiettivo ?? null, 1850, "obiettivo nel giorno");
-    await attendi(1500);
-    shell("input swipe 540 700 540 1900 300");
+    vedi("/ 1.?850 kcal");
     scatta("07-obiettivi-nella-schermata-principale");
-    pretendi(testi().some((t) => /1.?850/.test(t)), `l'app non mostra il nuovo obiettivo: ${testi().join(" | ").slice(0, 400)}`);
   });
 
   await prova("una voce inesistente dà errore e non blocca i comandi successivi", async () => {
