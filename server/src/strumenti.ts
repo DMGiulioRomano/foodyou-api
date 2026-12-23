@@ -1,5 +1,6 @@
 import { adesso, type Env, idBreve, normalizza, sha256 } from "./comuni.ts";
 import { INTESTAZIONE_CSV, MACRO, PRINCIPALI, schemaNutrienti } from "./nutrienti.ts";
+import { fusoValido, oraLocale } from "./ora.ts";
 import { controlla, type Schema } from "./schema.ts";
 
 /** Errore causato da come è stato usato lo strumento: Claude può leggerlo e correggere. */
@@ -139,29 +140,6 @@ function messaggioEsito(esito: string | null | undefined): string {
   } catch {
     return "";
   }
-}
-
-function fusoValido(fuso: string | undefined): string {
-  try {
-    new Intl.DateTimeFormat("sv-SE", { timeZone: fuso });
-    return fuso ?? "Europe/Rome";
-  } catch {
-    return "Europe/Rome";
-  }
-}
-
-/** Crearne uno costa molto più che usarlo, e la CPU per richiesta è limitata. */
-const formati = new Map<string, Intl.DateTimeFormat>();
-
-/** "2026-12-22 14:05" nel fuso orario del telefono. */
-function oraLocale(secondi: number, fuso: string): string {
-  let formato = formati.get(fuso);
-  if (!formato) {
-    formato = new Intl.DateTimeFormat("sv-SE", { timeZone: fuso, dateStyle: "short", timeStyle: "short" });
-    formati.clear();
-    formati.set(fuso, formato);
-  }
-  return formato.format(new Date(secondi * 1000));
 }
 
 function dataVera(testo: unknown, fuso: string): string {

@@ -20,6 +20,12 @@ async function smista(richiesta: Request, env: Env): Promise<Response> {
     return rispostaJson({ errore: "codice_di_accesso_non_configurato" }, 503);
   }
   const url = new URL(richiesta.url);
+  // Codice e chiavi non devono mai viaggiare in chiaro. Le prove sullo stesso computer usano http.
+  if (url.protocol === "http:" && !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) {
+    if (richiesta.method !== "GET") return rispostaJson({ errore: "serve_https" }, 403);
+    url.protocol = "https:";
+    return new Response(null, { status: 308, headers: { Location: url.href, "Cache-Control": "no-store" } });
+  }
   const percorso = url.pathname;
   if (percorso === "/mcp") return rispondiMcp(richiesta, env, url.origin);
   if (percorso.startsWith("/app/")) return rispondiTelefono(richiesta, env, url);

@@ -278,6 +278,17 @@ test("stato_comandi accorcia l'esito di un CSV molto lungo, errori per primi", a
   assert.deepEqual([esito.righe.length, esito.righe[0].esito, esito.righe_non_mostrate], [500, "errore", 1500]);
 });
 
+test("la copia toglie ciò che il telefono elimina, da solo o insieme a nuovi dati", async () => {
+  const presenti = async () => (await s.db.prepare("SELECT chiave FROM copia WHERE tipo = 'prodotto' AND chiave LIKE '90%' ORDER BY chiave").all<{ chiave: string }>()).results.map((r) => r.chiave);
+  const prodotto = (chiave: string) => ({ tipo: "prodotto", chiave, nome: "Prova", cerca: "prova", json: { riferimento: `prodotto:${chiave}`, nome: "Prova" } });
+  assert.equal((await t.copia([prodotto("901"), prodotto("902")])).status, 200);
+  assert.deepEqual(await presenti(), ["901", "902"]);
+  assert.equal((await t.copia([], [{ tipo: "prodotto", chiave: "901" }])).status, 200);
+  assert.deepEqual(await presenti(), ["902"]);
+  assert.equal((await t.copia([prodotto("903")], [{ tipo: "prodotto", chiave: "902" }])).status, 200);
+  assert.deepEqual(await presenti(), ["903"]);
+});
+
 test("scollegare dall'app cancella la copia dal server", async () => {
   assert.equal((await t.richiesta("POST", "/app/scollega", {})).status, 200);
   assert.equal((await s.db.prepare("SELECT (SELECT count(*) FROM copia) + (SELECT count(*) FROM comandi) + (SELECT count(*) FROM telefono) AS n").first() as any).n, 0);

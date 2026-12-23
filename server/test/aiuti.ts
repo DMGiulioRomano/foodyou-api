@@ -33,7 +33,9 @@ export async function avviaServer(codice: string | null = CODICE) {
     const sql = readFileSync(`${radice}migrations/${file}`, "utf8").replace(/^--.*$/gm, "");
     for (const istruzione of sql.split(";").map((s) => s.trim()).filter(Boolean)) await db.prepare(istruzione).run();
   }
-  return { url, db, cimd, chiudi: () => mf.dispose() };
+  // Per provare indirizzi diversi da localhost, che da qui non si possono raggiungere davvero.
+  const manda = (indirizzo: string, opzioni: Record<string, unknown> = {}) => mf.dispatchFetch(indirizzo, { redirect: "manual", ...opzioni });
+  return { url, db, cimd, manda, chiudi: () => mf.dispose() };
 }
 
 export type Server = Awaited<ReturnType<typeof avviaServer>>;

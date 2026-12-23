@@ -95,6 +95,7 @@ const INTESTAZIONI = {
   "Cache-Control": "no-store",
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "no-referrer",
+  "Strict-Transport-Security": "max-age=31536000",
 };
 
 export function rispostaJson(corpo: unknown, stato = 200, altre: HeadersInit = {}): Response {
@@ -132,8 +133,11 @@ export function testoHtml(testo: string): string {
 
 /** Legge il corpo senza superare il limite, anche se la dimensione non è dichiarata. */
 export async function corpoLimitato(richiesta: Request, massimo: number): Promise<string | null> {
-  if (Number(richiesta.headers.get("Content-Length") ?? 0) > massimo) return null;
+  const dichiarata = richiesta.headers.get("Content-Length");
+  if (Number(dichiarata ?? 0) > massimo) return null;
   if (!richiesta.body) return "";
+  // Con la lunghezza dichiarata il corpo non può essere più lungo: leggerlo in un colpo costa molta meno CPU.
+  if (dichiarata !== null && /^\d+$/.test(dichiarata)) return richiesta.text();
   const pezzi: Uint8Array[] = [];
   let totale = 0;
   const lettore = richiesta.body.getReader();

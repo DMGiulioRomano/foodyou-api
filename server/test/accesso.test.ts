@@ -227,6 +227,19 @@ test("cambiare il codice di accesso scollega tutto", async () => {
   assert.equal((await t.richiesta("GET", "/app/comandi")).status, 401);
 });
 
+test("senza cifratura il server non accetta niente", async () => {
+  const pagina = await s.manda("http://diario.esempio.test/?x=1");
+  assert.equal(pagina.status, 308);
+  assert.equal(pagina.headers.get("Location"), "https://diario.esempio.test/?x=1");
+  for (const percorso of ["/", "/authorize", "/token", "/mcp", "/app/comandi"]) {
+    const r = await s.manda(`http://diario.esempio.test${percorso}`, { method: "POST", body: "codice=x" });
+    assert.equal(r.status, 403, percorso);
+  }
+  const sicura = await s.manda("https://diario.esempio.test/");
+  assert.equal(sicura.status, 200);
+  assert.match(sicura.headers.get("Strict-Transport-Security") ?? "", /max-age/);
+});
+
 test("il codice QR si legge e contiene il testo giusto", async () => {
   const { default: qrcode } = await import("qrcode-generator");
   const { default: jsQR } = await import("jsqr") as any;
