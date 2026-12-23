@@ -1,6 +1,7 @@
 import { autorizza, metadatiRisorsa, metadatiServer, paginaGestione, registra, rilasciaToken } from "./accesso.ts";
 import { type Env, LUNGHEZZA_MINIMA_CODICE, rispostaJson } from "./comuni.ts";
 import { rispondiMcp } from "./mcp.ts";
+import { riscalda } from "./riscaldamento.ts";
 import { rispondiTelefono } from "./telefono.ts";
 
 export default {
@@ -52,3 +53,5 @@ async function smista(richiesta: Request, env: Env): Promise<Response> {
 function metodoErrato(ammessi: string): Response {
   return rispostaJson({ errore: "metodo_non_ammesso" }, 405, { Allow: ammessi });
 }
+
+await riscalda(smista);

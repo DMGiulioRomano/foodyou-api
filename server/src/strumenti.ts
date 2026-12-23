@@ -206,10 +206,10 @@ async function accoda(env: Env, contesto: Contesto, c: DaAccodare): Promise<stri
   if (!contesto.collegato) {
     throw new ErroreUso("Nessun telefono è collegato: non posso inviare modifiche. L'utente deve collegare l'app dalla schermata Claude.");
   }
-  const id = idBreve();
   const ora = adesso();
   const argomenti = JSON.stringify(c.argomenti);
   const impronta = await sha256(`${c.strumento}\n${argomenti}`);
+  const id = idBreve();
   // Controllo e inserimento in una sola istruzione: due invii insieme non creano doppioni.
   const inserito = await env.DB.prepare(
     `INSERT INTO comandi (id, strumento, argomenti, riassunto, impronta, epoca, creato)
