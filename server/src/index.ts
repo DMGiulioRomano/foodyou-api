@@ -1,3 +1,4 @@
+import { env as ambiente } from "cloudflare:workers";
 import { autorizza, metadatiRisorsa, metadatiServer, paginaGestione, registra, rilasciaToken } from "./accesso.ts";
 import { type Env, LUNGHEZZA_MINIMA_CODICE, rispostaJson } from "./comuni.ts";
 import { rispondiMcp } from "./mcp.ts";
@@ -54,4 +55,4 @@ function metodoErrato(ammessi: string): Response {
   return rispostaJson({ errore: "metodo_non_ammesso" }, 405, { Allow: ammessi });
 }
 
-await riscalda(smista);
+await riscalda(smista, (ambiente as Env).DB);

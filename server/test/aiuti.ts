@@ -13,7 +13,7 @@ export const RITORNO = "http://localhost:3118/callback";
 
 export async function avviaServer(codice: string | null = CODICE) {
   const pacchetto = await build({
-    entryPoints: [`${radice}src/index.ts`], bundle: true, format: "esm", target: "es2024", write: false,
+    entryPoints: [`${radice}src/index.ts`], bundle: true, format: "esm", target: "es2024", write: false, external: ["cloudflare:workers"],
   });
   const cimd = { risposta: () => new RispostaFinta("no", { status: 404 }) as RispostaFinta, chiamate: [] as string[] };
   const mf = new Miniflare(convertV4MiniflareOptions({

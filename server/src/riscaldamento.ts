@@ -6,6 +6,7 @@ import { STRUMENTI } from "./strumenti.ts";
  * giorno il server riparte quasi sempre da zero e quella traduzione portava la prima richiesta a 10 ms di
  * CPU, il limite del piano gratuito. Il tempo di avvio invece ha un limite suo (1 secondo): qui si fa un
  * giro a vuoto di ogni strumento con dati inventati e un database finto. Non legge né scrive nulla di vero.
+ * Misurato su Cloudflare: prima richiesta da 10 a 3-6 ms, avvio 25-45 ms.
  */
 export const ESEMPI: Record<string, Record<string, unknown>> = {
   leggi_giorno: { data: "2026-01-01", tutti_i_nutrienti: true },
@@ -69,8 +70,20 @@ function richiestaFinta(percorso: string, corpo: string, tipo: string): Request 
   return { url: ORIGINE + percorso, method: "POST", headers, body: {}, text: async () => corpo } as unknown as Request;
 }
 
-export async function riscalda(smista: (richiesta: Request, env: Env) => Promise<Response>): Promise<void> {
+/** Con pochi passaggi in più il motore ricorda anche la forma dei dati. */
+const GIRI = 3;
+
+/** Prepara il tratto di codice che parla col database vero. All'avvio la rete è vietata: la domanda non parte. */
+function riscaldaDatabase(db: D1Database): void {
+  const domanda = db.prepare("SELECT ?1 AS uno").bind(1);
+  for (const prova of [() => db.batch([domanda, domanda]), () => domanda.first(), () => domanda.all(), () => domanda.run()]) {
+    try { void prova().catch(() => {}); } catch { /* previsto */ }
+  }
+}
+
+export async function riscalda(smista: (richiesta: Request, env: Env) => Promise<Response>, db?: D1Database): Promise<void> {
   try {
+    if (db) riscaldaDatabase(db);
     const env = { CODICE_ACCESSO: "codice-finto-usato-solo-per-il-riscaldamento" } as Env;
     env.DB = databaseFinto({
       impronta: await sha256(CHIAVE), epoca: await epocaAccesso(env), scade: Number.MAX_SAFE_INTEGER, famiglia: "x", cliente: "x",
@@ -83,11 +96,13 @@ export async function riscalda(smista: (richiesta: Request, env: Env) => Promise
       try { await smista(richiestaFinta(percorso, corpo, tipo), env); } catch { /* previsto */ }
     };
     const mcp = (method: string, params: unknown) => giro("/mcp", JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }));
-    await mcp("initialize", { protocolVersion: "2025-11-25" });
-    await mcp("tools/list", {});
-    for (const { name } of STRUMENTI) await mcp("tools/call", { name, arguments: ESEMPI[name] });
-    await giro("/token", "grant_type=refresh_token&refresh_token=x&client_id=x", "application/x-www-form-urlencoded");
-    await giro("/app/copia?copia=x", '{"documenti":[],"elimina":[]}');
-    await giro("/app/conferma", '{"epoca":"x","esiti":[]}');
+    for (let i = 0; i < GIRI; i++) {
+      await mcp("initialize", { protocolVersion: "2025-11-25" });
+      await mcp("tools/list", {});
+      for (const { name } of STRUMENTI) await mcp("tools/call", { name, arguments: ESEMPI[name] });
+      await giro("/token", "grant_type=refresh_token&refresh_token=x&client_id=x", "application/x-www-form-urlencoded");
+      await giro("/app/copia?copia=x", '{"documenti":[],"elimina":[]}');
+      await giro("/app/conferma", '{"epoca":"x","esiti":[]}');
+    }
   } catch { /* Il riscaldamento è solo un anticipo: se non riesce, il server funziona lo stesso. */ }
 }

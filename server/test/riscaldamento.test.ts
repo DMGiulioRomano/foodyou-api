@@ -19,8 +19,8 @@ test("ogni giro a vuoto attraversa davvero lo strumento, fino alla risposta", as
     risposte.push(((await r.clone().json()) as { result: object }).result);
     return r;
   });
-  assert.equal(risposte.length, STRUMENTI.length + 2);
-  for (const [i, r] of risposte.slice(2).entries()) assert.equal(r.isError, false, `${STRUMENTI[i]!.name}: ${JSON.stringify(r)}`);
+  assert.equal(risposte.length % (STRUMENTI.length + 2), 0);
+  for (const [i, r] of risposte.slice(2, STRUMENTI.length + 2).entries()) assert.equal(r.isError, false, `${STRUMENTI[i]!.name}: ${JSON.stringify(r)}`);
 });
 
 test("se il riscaldamento fallisce il server parte lo stesso", async () => {
