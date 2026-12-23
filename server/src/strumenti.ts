@@ -620,11 +620,12 @@ async function aggiungiAlDiario(env: Env, a: Record<string, unknown>, contesto: 
   });
 }
 
-/** In che giorno sta la voce, se è nella copia. */
+/** In che giorno sta la voce, se è nella copia. Dal giorno più recente: di solito si corregge oggi o ieri. */
 function letturaVoce(env: Env, a: Record<string, unknown>): D1PreparedStatement {
   return env.DB.prepare(
     `SELECT c.chiave AS data FROM copia c, json_each(c.json, '$.voci') v
-     WHERE c.tipo = 'giorno' AND instr(c.json, ?2) > 0 AND json_extract(v.value, '$.riferimento') = ?1 LIMIT 1`,
+     WHERE c.tipo = 'giorno' AND instr(c.json, ?2) > 0 AND json_extract(v.value, '$.riferimento') = ?1
+     ORDER BY c.chiave DESC LIMIT 1`,
   ).bind(a.voce, `"${a.voce as string}"`);
 }
 

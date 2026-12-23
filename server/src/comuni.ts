@@ -102,6 +102,15 @@ export async function epocaAccesso(env: Env): Promise<string> {
 }
 let ultimaEpoca: { codice: string | undefined; epoca: string } | null = null;
 
+/**
+ * Il piano gratuito ha un numero massimo di righe lette e scritte al giorno. Finite quelle, il database
+ * rifiuta ogni domanda fino a mezzanotte UTC. Nulla si perde: basta dirlo invece di dare un errore qualsiasi.
+ */
+export function limiteGiornaliero(e: unknown): boolean {
+  return /free tier daily row (read|write) limit/i.test(String((e as Error | null)?.message ?? e));
+}
+export const QUANDO_RIPRENDE = "dopo la mezzanotte UTC, cioè l'una di notte in Italia (le due con l'ora legale)";
+
 const INTESTAZIONI = {
   "Cache-Control": "no-store",
   "X-Content-Type-Options": "nosniff",

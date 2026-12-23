@@ -1,6 +1,6 @@
 import { env as ambiente } from "cloudflare:workers";
 import { autorizza, metadatiRisorsa, metadatiServer, paginaGestione, registra, rilasciaToken } from "./accesso.ts";
-import { type Env, LUNGHEZZA_MINIMA_CODICE, rispostaJson } from "./comuni.ts";
+import { adesso, type Env, limiteGiornaliero, LUNGHEZZA_MINIMA_CODICE, pagina, QUANDO_RIPRENDE, rispostaJson } from "./comuni.ts";
 import { rispondiMcp } from "./mcp.ts";
 import { riscalda } from "./riscaldamento.ts";
 import { rispondiTelefono } from "./telefono.ts";
@@ -9,7 +9,8 @@ export default {
   async fetch(richiesta: Request, env: Env): Promise<Response> {
     try {
       return await smista(richiesta, env);
-    } catch {
+    } catch (e) {
+      if (limiteGiornaliero(e)) return limiteEsaurito(new URL(richiesta.url).pathname);
       // Nessun dettaglio, né nella risposta né nei log: potrebbe contenere dati del diario.
       return rispostaJson({ errore: "errore_interno" }, 500);
     }
@@ -49,6 +50,19 @@ async function smista(richiesta: Request, env: Env): Promise<Response> {
     default:
       return rispostaJson({ errore: "non_trovato" }, 404);
   }
+}
+
+/** Sempre 503, mai 401 o 400: né il telefono né Claude devono credere di essere stati scollegati. */
+function limiteEsaurito(percorso: string): Response {
+  const spiegazione = `Il server ha finito le letture o le scritture gratuite di oggi. Riprende da solo ${QUANDO_RIPRENDE}.`;
+  if (percorso === "/" || percorso === "/authorize") {
+    return pagina("Riprova più tardi", `<p class="errore" role="alert">${spiegazione}</p>
+<p>Non è un guasto e non costa nulla. I dati sul telefono sono al sicuro e l'app continua a funzionare.</p>`, 503);
+  }
+  const attesa = { "Retry-After": String(86400 - (adesso() % 86400)) };
+  return percorso === "/token" || percorso === "/register"
+    ? rispostaJson({ error: "temporarily_unavailable", error_description: spiegazione }, 503, attesa)
+    : rispostaJson({ errore: "limite_giornaliero", messaggio: spiegazione }, 503, attesa);
 }
 
 function metodoErrato(ammessi: string): Response {

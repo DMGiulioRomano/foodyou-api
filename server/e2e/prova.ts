@@ -129,7 +129,7 @@ writeFileSync(segreto, `CODICE_ACCESSO=${CODICE}\n`, { mode: 0o600 });
 const ambiente = { ...process.env, CI: "1", WRANGLER_SEND_METRICS: "false", NO_COLOR: "1" };
 const wrangler = join(radice, "server/node_modules/.bin/wrangler");
 execFileSync(wrangler, ["d1", "migrations", "apply", "DB", "--local", "--persist-to", memoria], { cwd: join(radice, "server"), env: ambiente, stdio: "ignore" });
-const serverVero = spawn(wrangler, ["dev", "--port", String(PORTA), "--local", "--persist-to", memoria, "--env-file", segreto, "--show-interactive-dev-session=false"], {
+const serverVero = spawn(wrangler, ["dev", "e2e/ingresso.ts", "--port", String(PORTA), "--local", "--persist-to", memoria, "--env-file", segreto, "--show-interactive-dev-session=false"], {
   cwd: join(radice, "server"), env: ambiente, stdio: ["ignore", "pipe", "pipe"], detached: true,
 });
 const registroServer = createWriteStream(join(prove, "server.txt"));
@@ -483,6 +483,75 @@ try {
     return `applicato ${Math.round((Date.now() - inizio) / 1000)} s dopo, senza aprire l'app`;
   });
 
+  await prova("limite giornaliero del server esaurito: l'app funziona, nessun comando si perde, Claude non dice «fatto»", async () => {
+    const finite = async (cosa: "read" | "write" | "") => uguali((await fetch(`${URL_SERVER}/prova/limite?cosa=${cosa}`)).status, 200, "interruttore del limite");
+    const voce = (n: number) => ({ voci: [{ pasto: "Colazione", manuale: { nome: `Limite ${n}`, nutrienti: { energia_kcal: 11 } } }] });
+    const quante = (n: number) => conta("SELECT count(*) FROM ManualDiaryEntry WHERE name = ?", `Limite ${n}`);
+    const nonFatto = async (nome: string, a: Record<string, unknown> = {}) => {
+      const r = await chiama(nome, a);
+      pretendi(r.errore && /^NON (FATTO|RIUSCITO): .*l'una di notte/.test(r.testo), `${nome} a limite esaurito risponde: ${r.testo.slice(0, 300)}`);
+    };
+    const inCopia = async (n: number) => tutteLeVoci(await giorno()).filter((v) => v.nome === `Limite ${n}`).length;
+    await esegui("aggiungi_al_diario", voce(1));
+    try {
+      // Letture finite: il server non può consegnare il comando già in coda.
+      rete.guasto = "spenta";
+      const primo = await manda("aggiungi_al_diario", voce(2));
+      await finite("read");
+      rete.guasto = "niente";
+      const viste = rete.richieste;
+      riduci();
+      apri();
+      vedi("^Limite 1$");
+      tocca("^Limite 1$");
+      tocca("^Delete entry$");
+      tocca("^Delete$");
+      await attendi(6000);
+      pretendi(rete.richieste > viste, "l'app non ha provato a sincronizzare");
+      uguali([quante(1), quante(2)], [0, 0], "eliminata a mano, e comando non ancora arrivato");
+      await nonFatto("aggiungi_al_diario", voce(3));
+      await nonFatto("leggi_giorno");
+      await nonFatto("stato_comandi", { id: primo.id });
+      tocca("^Go to settings$");
+      tocca("^Claude$");
+      vedi("^Collegato$");
+      vedi("errore \\(503\\)");
+      scatta("13-limite-esaurito");
+      await finite("");
+      uccidi();
+      uguali((await applica([primo.id], apri))[0]!.stato, "applicato", "comando rimasto in coda durante il limite");
+      for (let i = 0; await inCopia(1); i++) {
+        pretendi(i < 40, "la modifica fatta a mano durante il limite non arriva a Claude");
+        await attendi(1000);
+      }
+
+      // Scritture finite: il telefono riceve e applica il comando, ma non può confermarlo.
+      rete.guasto = "spenta";
+      const secondo = await manda("aggiungi_al_diario", voce(4));
+      await finite("write");
+      rete.guasto = "niente";
+      for (let giro = 0; giro < 2; giro++) {
+        riduci();
+        apri();
+        for (let i = 0; quante(4) === 0; i++) {
+          pretendi(i < 40, "il telefono non applica il comando");
+          await attendi(500);
+        }
+        await attendi(4000);
+        uguali(quante(4), 1, "voci sul telefono senza conferma");
+        uguali((await stato(secondo.id)).stato, "in_coda", "comando non confermato");
+      }
+      await nonFatto("aggiungi_al_diario", voce(3));
+      await finite("");
+      uguali((await applica([secondo.id]))[0]!.stato, "applicato", "comando confermato dopo il limite");
+      uguali([quante(2), quante(3), quante(4)], [1, 0, 1], "voci sul telefono alla fine");
+      uguali([await inCopia(2), await inCopia(3), await inCopia(4)], [1, 0, 1], "voci lette da Claude alla fine");
+    } finally {
+      rete.guasto = "niente";
+      await finite("");
+    }
+  });
+
   await prova("schermata Claude: ultimi comandi, Sincronizza ora, backup e ripristino", async () => {
     apri();
     vedi("^Arrivata da sola$");
@@ -579,7 +648,7 @@ try {
 
   await prova("nessun dato del diario nei log, nessuna chiusura anomala", async () => {
     const log = adb("logcat", "-d");
-    const spie = /brasato|Zoë|Gelato|Focaccia|Interruzione \d|Fantasma|Farina|Lotto \d/;
+    const spie = /brasato|Zoë|Gelato|Focaccia|Interruzione \d|Fantasma|Farina|Lotto \d|Limite \d/;
     const nostri = log.split("\n").filter((r) => spie.test(r));
     pretendi(nostri.length === 0, `nel log del telefono: ${nostri.slice(0, 3).join(" / ").slice(0, 500)}`);
     const righeServer = readFileSync(join(prove, "server.txt"), "utf8");

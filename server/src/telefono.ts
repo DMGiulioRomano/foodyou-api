@@ -1,5 +1,5 @@
 import { chiaveRicevuta, scollegaTelefono } from "./accesso.ts";
-import { adesso, casuale, corpoLimitato, type Env, epocaAccesso, rispostaJson, sha256, testoJson, uguali } from "./comuni.ts";
+import { adesso, casuale, corpoLimitato, type Env, epocaAccesso, limiteGiornaliero, rispostaJson, sha256, testoJson, uguali } from "./comuni.ts";
 
 // Il telefono manda la copia a pezzi. Il server non la interpreta: la passa intera
 // al database, che la scompone lì. Così il tempo di calcolo resta minimo.
@@ -121,7 +121,8 @@ async function riceviCopia(richiesta: Request, env: Env): Promise<Response> {
         ).bind(testo)]
         : []),
     ]);
-  } catch {
+  } catch (e) {
+    if (limiteGiornaliero(e)) throw e;
     return rispostaJson({ errore: "copia_non_valida" }, 400);
   }
   return rispostaJson({ ok: true });
@@ -148,7 +149,8 @@ async function conferma(richiesta: Request, env: Env): Promise<Response> {
       env.DB.prepare("SELECT count(*) AS n FROM comandi WHERE stato = 'in_coda'"),
     ]);
     return rispostaJson({ ok: true, in_coda: risultati[3]!.results[0]!.n });
-  } catch {
+  } catch (e) {
+    if (limiteGiornaliero(e)) throw e;
     return rispostaJson({ errore: "conferma_non_valida" }, 400);
   }
 }
