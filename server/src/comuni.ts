@@ -167,6 +167,8 @@ export async function corpoLimitato(richiesta: Request, massimo: number): Promis
 
 /** Testo per le ricerche: senza accenti, maiuscole e punteggiatura. Uguale nell'app. */
 export function normalizza(testo: string): string {
+  // Senza lettere accentate il risultato è lo stesso e costa molto meno.
+  if (/^[\x00-\x7f]*$/.test(testo)) return testo.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
   return testo
     .normalize("NFD")
     .replace(/\p{M}+/gu, "")

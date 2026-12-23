@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { normalizza } from "../src/comuni.ts";
 import { fusoValido, oraLocale } from "../src/ora.ts";
 
 const FUSI = ["Europe/Rome", "Europe/London", "Europe/Dublin", "Europe/Lisbon", "Europe/Athens", "Europe/Helsinki", "Europe/Paris", "Europe/Tirane", "Europe/Belgrade", "Europe/Warsaw", "Europe/Sofia"];
@@ -22,4 +23,10 @@ test("gli altri fusi passano da Intl, quelli inventati diventano Roma", () => {
   assert.equal(oraLocale(s, fusoValido("America/New_York")), "2026-12-23 07:00");
   assert.equal(fusoValido("Luna/Mare"), "Europe/Rome");
   assert.equal(fusoValido(undefined), "Europe/Rome");
+});
+
+test("normalizza dà lo stesso risultato con e senza la strada veloce", () => {
+  const lunga = (t: string) => t.normalize("NFD").replace(/\p{M}+/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  for (const t of ["", "  ", "Pranzo", "RISO, bianco (1kg)", "a_b-c/d\n\te", "~|{}@`^", "Merenda · spuntino", "Pàté «È»", "crème brûlée 2×", "İstanbul", "ß"]) assert.equal(normalizza(t), lunga(t), JSON.stringify(t));
+  for (let c = 0; c < 128; c++) assert.equal(normalizza(`a${String.fromCharCode(c)}Z`), lunga(`a${String.fromCharCode(c)}Z`), String(c));
 });

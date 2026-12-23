@@ -22,6 +22,15 @@ const NOMI: Record<string, string> = {
   boolean: "vero o falso", object: "un oggetto", array: "un elenco", null: "null",
 };
 
+/** Prepararne una costa molto più che usarla, e una giornata intera ne controlla decine. */
+const espressioni = new Map<string, RegExp>();
+
+function espressione(modello: string): RegExp {
+  let pronta = espressioni.get(modello);
+  if (!pronta) espressioni.set(modello, pronta = new RegExp(modello));
+  return pronta;
+}
+
 function tipoDi(v: unknown): string {
   if (v === null) return "null";
   if (Array.isArray(v)) return "array";
@@ -45,7 +54,7 @@ export function controlla(valore: unknown, schema: Schema, dove = ""): string | 
     if (schema.maxLength !== undefined && valore.length > schema.maxLength) {
       return `${qui}: massimo ${schema.maxLength} caratteri.`;
     }
-    if (schema.pattern && !new RegExp(schema.pattern).test(valore)) return `${qui}: formato non valido. ${schema.description ?? ""}`;
+    if (schema.pattern && !espressione(schema.pattern).test(valore)) return `${qui}: formato non valido. ${schema.description ?? ""}`;
   }
   if (typeof valore === "number") {
     if (schema.minimum !== undefined && valore < schema.minimum) return `${qui}: minimo ${schema.minimum}.`;

@@ -179,6 +179,15 @@ function trovaPasto(testo: string, pasti: Pasto[]): Pasto {
   throw new ErroreUso(`Il pasto "${testo}" non esiste. Pasti: ${elenco}.`);
 }
 
+/** Ricorda i risultati già calcolati, per la durata di una richiesta. */
+function unaVolta<A, R>(calcola: (a: A) => R): (a: A) => R {
+  const fatti = new Map<A, R>();
+  return (a) => {
+    if (!fatti.has(a)) fatti.set(a, calcola(a));
+    return fatti.get(a)!;
+  };
+}
+
 const comeTesto = (valore: unknown): string => JSON.stringify(valore);
 
 /** Aggiunge un campo il cui valore è già testo JSON valido (lo garantisce il database), senza rileggerlo. */
@@ -555,10 +564,13 @@ async function aggiungiAlDiario(env: Env, a: Record<string, unknown>, contesto: 
   const citati = await cibiCitati(env, voci.flatMap((v) => v.cibo ?? []));
   const avvisi: string[] = [];
   const righe: string[] = [];
+  // Le voci di una giornata ripetono sempre le stesse date e gli stessi pasti.
+  const dataDi = unaVolta((d: string | undefined) => dataVera(d, contesto.fuso));
+  const pastoDi = unaVolta((nome: string) => trovaPasto(nome, contesto.pasti));
   const pronte = voci.map((v, i) => {
     const dove = `voci[${i + 1}]`;
-    const giorno = dataVera(v.data, contesto.fuso);
-    const scelto = contesto.collegato ? trovaPasto(v.pasto, contesto.pasti) : { id: 0, nome: v.pasto };
+    const giorno = dataDi(v.data);
+    const scelto = contesto.collegato ? pastoDi(v.pasto) : { id: 0, nome: v.pasto };
     const comune = { data: giorno, pasto: scelto.id };
     if (v.manuale) {
       if (v.cibo || v.quantita !== undefined || v.unita) throw new ErroreUso(`${dove}: usa cibo con quantita e unita, oppure manuale, non entrambi.`);
