@@ -22,6 +22,7 @@ I fallimenti precedenti venivano quasi tutti dalla prova (tempi, tocchi sotto la
 | Voce inesistente | Errore chiaro, i comandi seguenti vengono applicati |
 | CSV esportato e reimportato | Nessun doppione; virgolette, accenti e righe multiple intatti |
 | Modifica fatta a mano nell'app | Arriva a Claude da sola |
+| Limite giornaliero di D1 esaurito | L'app funziona e riprende da sola; Claude risponde «NON FATTO»; nessun comando perso o doppio |
 | Server spento, app chiusa | L'app funziona; il comando viene applicato in background senza aprirla |
 | Backup e ripristino, revoca e nuovo collegamento | Prova completa; ripristino ripetuto 60 volte |
 | Nessun dato del diario nei log | Cercato nel log di Android e del server |
@@ -61,7 +62,9 @@ Un subagente che non ha scritto il codice lo ha confrontato con l'incarico. Ha s
 
 Collegamento, sincronizzazione del telefono e pagina di gestione: massimo 5,7 ms a caldo (45 chiamate per riga) e 5,3 a freddo.
 
-Le misure di velocità con dati finti hanno superato il limite gratuito di D1: 15,7 milioni di righe lette in un giorno contro 5. Fino alla mezzanotte UTC il server ha risposto «errore_interno» a tutto ciò che usa il database. Gli indici della migrazione 0002 riducono le letture; vanno ancora pubblicati e controllati su Cloudflare. Prima di altre misure ripetute conviene guardare il consumo con `wrangler d1 info`.
+Le misure di velocità con dati finti hanno superato il limite gratuito di D1: 15,7 milioni di righe lette in un giorno contro 5. Fino alla mezzanotte UTC il server ha risposto «errore_interno» a tutto ciò che usa il database.
+
+Corretto, **ma non ancora pubblicato su Cloudflare**: nessuna operazione rilegge più lo storico, e a limite esaurito il server lo dice chiaramente. L'app vera nell'emulatore ([esecuzione 51357993371](https://github.com/DMGiulioRomano/foodyou-api/actions/runs/51357993371), 21 scenari su 21) continua a funzionare, non perde e non raddoppia comandi. Dopo la pubblicazione vanno misurate con poche chiamate righe lette, righe scritte e CPU di ogni strumento. Tetto per le prove sul server vero: 250.000 righe lette e 5.000 scritte al giorno, da controllare con `wrangler d1 info`.
 
 ## Da provare al passo 5, sull'OPPO, con dati finti
 
