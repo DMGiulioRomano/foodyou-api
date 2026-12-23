@@ -120,7 +120,7 @@ Con l'app chiusa Android concede un controllo ogni 15 minuti circa, a volte più
 | --- | --- |
 | Claude dice che il comando è in coda | Apri Food You API: si applica subito |
 | L'app dice **Da ricollegare** | Ripeti il passaggio 5 |
-| Una modifica di Claude è sbagliata | Chiedi a Claude di correggerla. In alternativa, nell'app: impostazioni, **Claude**, **Backup**, **Ripristina**. Torna tutto a prima di quel gruppo di comandi, quindi perdi anche ciò che hai scritto dopo |
+| Una modifica di Claude è sbagliata | Chiedi a Claude di correggerla. In alternativa, nell'app: impostazioni, **Claude**, **Backup**, **Ripristina**. L'app si chiude: riaprila tu. Torna tutto a prima di quel gruppo di comandi, quindi perdi anche ciò che hai scritto dopo |
 | Hai perso il telefono | Apri la pagina del server, inserisci il codice e premi **Scollega il telefono** |
 | Vuoi togliere l'accesso a Claude | Stessa pagina, **Scollega Claude** |
 | Vuoi cancellare la copia online | Stessa pagina, **Scollega il telefono e cancella la copia** |
