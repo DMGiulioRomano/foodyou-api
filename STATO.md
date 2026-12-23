@@ -12,7 +12,7 @@ I fallimenti precedenti venivano quasi tutti dalla prova (tempi, tocchi sotto la
 
 | Cosa | Come è provato |
 | --- | --- |
-| Server: accesso OAuth, coda, copia, 15 strumenti | 43 test con D1 locale |
+| Server: accesso OAuth, coda, copia, 15 strumenti | 47 test con D1 locale |
 | App: comandi, sincronizzazione, backup, CSV | 66 test senza emulatore, 26 dei quali sul collegamento con Claude, compreso il limite di 60 secondi per comando; il database Room è vero |
 | APK release firmato e installabile | Compilato, firmato con una chiave di prova, verificato con `apksigner` e installato nell'emulatore |
 | Schema Room invariato (`ca27fee35bbdfeaaa21e6d7770b95444`, versione 32) | Controllato nello schema, nel codice generato e nel database dell'app, prima e dopo tutte le modifiche |
