@@ -26,7 +26,7 @@ bash strumenti/pubblica-server.sh
 6. Se ti chiede di registrare un indirizzo `workers.dev`, rispondi `y` e scegli un nome. L'indirizzo è pubblico: **non usare nome, cognome o email**.
 7. Alla fine compaiono due cose:
    - l'**indirizzo del server**, che finisce con `workers.dev`: copialo in una nota;
-   - il **codice di accesso**: salvalo subito nell'app Password del Mac o nel tuo gestore di password. Non viene mostrato di nuovo.
+   - il **codice di accesso**: salvalo subito nelle password del Mac (**Impostazioni di Sistema**, **Password**; da macOS 15 è l'app **Password**) o nel tuo gestore di password. Non viene mostrato di nuovo.
 8. Apri l'indirizzo del server nel browser, incolla il codice e premi **Entra**. Se vedi «Nessun telefono collegato», il server funziona.
 
 Se perdi il codice, ripeti il punto 3 e poi incolla la riga seguente. Ne crea uno nuovo e scollega sia Claude sia il telefono, che vanno ricollegati.

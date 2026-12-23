@@ -1,6 +1,8 @@
+import { env as ambiente } from "cloudflare:workers";
 import { autorizza, metadatiRisorsa, metadatiServer, paginaGestione, registra, rilasciaToken } from "./accesso.ts";
 import { type Env, LUNGHEZZA_MINIMA_CODICE, rispostaJson } from "./comuni.ts";
 import { rispondiMcp } from "./mcp.ts";
+import { riscalda } from "./riscaldamento.ts";
 import { rispondiTelefono } from "./telefono.ts";
 
 export default {
@@ -20,6 +22,12 @@ async function smista(richiesta: Request, env: Env): Promise<Response> {
     return rispostaJson({ errore: "codice_di_accesso_non_configurato" }, 503);
   }
   const url = new URL(richiesta.url);
+  // Codice e chiavi non devono mai viaggiare in chiaro. Le prove sullo stesso computer usano http.
+  if (url.protocol === "http:" && !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) {
+    if (richiesta.method !== "GET") return rispostaJson({ errore: "serve_https" }, 403);
+    url.protocol = "https:";
+    return new Response(null, { status: 308, headers: { Location: url.href, "Cache-Control": "no-store" } });
+  }
   const percorso = url.pathname;
   if (percorso === "/mcp") return rispondiMcp(richiesta, env, url.origin);
   if (percorso.startsWith("/app/")) return rispondiTelefono(richiesta, env, url);
@@ -46,3 +54,5 @@ async function smista(richiesta: Request, env: Env): Promise<Response> {
 function metodoErrato(ammessi: string): Response {
   return rispostaJson({ errore: "metodo_non_ammesso" }, 405, { Allow: ammessi });
 }
+
+await riscalda(smista, (ambiente as Env).DB);

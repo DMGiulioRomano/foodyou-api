@@ -101,6 +101,8 @@ async function manifesto(env: Env, url: URL): Promise<Response> {
 async function riceviCopia(richiesta: Request, env: Env): Promise<Response> {
   const testo = await corpoLimitato(richiesta, MASSIMO_PEZZO);
   if (testo === null) return rispostaJson({ errore: "troppo_grande" }, 413);
+  // L'app manda o documenti o eliminazioni. Passare il testo al database è ciò che costa di più: una volta sola.
+  const eliminaQualcosa = !testo.endsWith('"elimina":[]}');
   try {
     await env.DB.batch([
       env.DB.prepare(
@@ -112,10 +114,12 @@ async function riceviCopia(richiesta: Request, env: Env): Promise<Response> {
          ON CONFLICT (tipo, chiave) DO UPDATE SET impronta = excluded.impronta, nome = excluded.nome,
            cerca = excluded.cerca, csv = excluded.csv, json = excluded.json`,
       ).bind(testo),
-      env.DB.prepare(
-        `DELETE FROM copia WHERE (tipo, chiave) IN
-           (SELECT json_extract(value, '$.tipo'), json_extract(value, '$.chiave') FROM json_each(?1, '$.elimina'))`,
-      ).bind(testo),
+      ...(eliminaQualcosa
+        ? [env.DB.prepare(
+          `DELETE FROM copia WHERE (tipo, chiave) IN
+             (SELECT json_extract(value, '$.tipo'), json_extract(value, '$.chiave') FROM json_each(?1, '$.elimina'))`,
+        ).bind(testo)]
+        : []),
     ]);
   } catch {
     return rispostaJson({ errore: "copia_non_valida" }, 400);

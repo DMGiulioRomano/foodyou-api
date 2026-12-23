@@ -18,8 +18,10 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
@@ -157,6 +159,41 @@ class ComandiTest {
         assertEquals(listOf("rifiutato", "rifiutato", "rifiutato", "rifiutato", "applicato"), esiti.map { it.stato })
         assertEquals(List(3) { "voce_inesistente" }, esiti.take(3).map { it.esito!!.testo("codice") })
         assertEquals(1, giorno("2026-01-19")!!.voci().size)
+    }
+
+    @Test
+    fun un_comando_che_non_finisce_viene_annullato_e_non_blocca_i_successivi() = runBlocking {
+        assertEquals(60.seconds, banco.esecutore.tempoMassimo)
+        banco.esecutore.tempoMassimo = 3.seconds
+        banco.prodotti.bloccati = true
+        // La prima voce viene scritta, poi la lettura del prodotto non risponde più.
+        val fermo = server.accoda("aggiungi_al_diario", """{"voci":[
+            {"data":"2026-01-18","pasto":2,"manuale":{"nome":"Mela","nutrienti":{}}},
+            {"data":"2026-01-18","pasto":2,"cibo":"prodotto:1","quantita":80,"unita":"g"}]}""")
+        val dopo = server.accoda("aggiungi_al_diario", """{"voci":[{"data":"2026-01-18","pasto":2,"manuale":{"nome":"Pera","nutrienti":{}}}]}""")
+        withTimeout(30.seconds) { assertEquals(Risultato.Fatto, banco.sincronizzatore.sincronizza(), banco.righeDiLog.toString()) }
+        val annullato = server.comandi.first { it.id == fermo }
+        assertEquals("rifiutato" to "tempo_scaduto", annullato.stato to annullato.esito?.testo("codice"))
+        assertEquals("applicato", server.esito(dopo).first)
+        // Della voce annullata non resta niente: nel giorno c'è solo quella del comando successivo.
+        assertEquals(listOf("Pera"), assertNotNull(giorno("2026-01-18")).voci().map { it.testo("nome") })
+        assertEquals(0, banco.numero("SELECT count(*) FROM Measurement"))
+        assertTrue(banco.eventi.isEmpty())
+        // Passato il guasto si può ripetere, e il database risponde ancora.
+        banco.prodotti.bloccati = false
+        val ripetuto = esegui("aggiungi_al_diario", """{"voci":[{"data":"2026-01-18","pasto":2,"cibo":"prodotto:1","quantita":80,"unita":"g"}]}""")
+        assertEquals("applicato", ripetuto.stato, ripetuto.esito.toString())
+    }
+
+    @Test
+    fun i_dati_partono_a_pezzi_piccoli() = runBlocking {
+        val nota = "è una nota lunga. ".repeat(1_000)
+        repeat(8) { server.accoda("crea_prodotto", """{"nome":"Lungo $it","liquido":false,"nota":"$nota","nutrienti":{}}""") }
+        server.pesoPezzi.clear()
+        assertEquals(Risultato.Fatto, banco.sincronizzatore.sincronizza(), banco.righeDiLog.toString())
+        assertTrue(server.pesoPezzi.size >= 3, server.pesoPezzi.toString())
+        assertTrue(server.pesoPezzi.all { it <= 61_000 }, server.pesoPezzi.toString())
+        assertEquals(nota, server.json("prodotto", "10")?.testo("nota"))
     }
 
     @Test

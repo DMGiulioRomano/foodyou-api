@@ -1,6 +1,6 @@
-import { controllaClaude } from "./accesso.ts";
+import { chiaveFirmata, controllaClaude, rifiutaClaude } from "./accesso.ts";
 import { corpoLimitato, type Env, rispostaJson } from "./comuni.ts";
-import { ErroreUso, ISTRUZIONI, STRUMENTI } from "./strumenti.ts";
+import { componiContesto, ErroreUso, istruzioniContesto, ISTRUZIONI, LETTURE_CONTESTO, STRUMENTI, verifica } from "./strumenti.ts";
 
 // Il protocollo serve in due forme: quella con "initialize" (fino al 2025-11-25) e
 // quella senza sessione (dal 2026-07-28). Claude può usare l'una o l'altra.
@@ -23,8 +23,8 @@ export async function rispondiMcp(richiesta: Request, env: Env, origine: string)
   if (provenienza && !["https://claude.ai", "https://claude.com", origine].includes(provenienza)) {
     return rispostaJson({ errore: "origine_non_ammessa" }, 403);
   }
-  const rifiuto = await controllaClaude(richiesta, env, origine);
-  if (rifiuto) return rifiuto;
+  const chiave = await chiaveFirmata(richiesta, env);
+  if (!chiave) return rifiutaClaude(richiesta, origine);
   if (richiesta.method !== "POST") return rispostaJson({ errore: "metodo_non_ammesso" }, 405, { Allow: "POST" });
 
   const testo = await corpoLimitato(richiesta, MASSIMO_RICHIESTA);
@@ -74,6 +74,23 @@ export async function rispondiMcp(richiesta: Request, env: Env, origine: string)
     });
   const duraPoco = moderno ? { ttlMs: 300_000, cacheScope: "private" } : {};
 
+  // Un viaggio solo verso il database: validità della chiave, contesto e letture dello strumento.
+  const strumento = metodo === "tools/call" ? STRUMENTI.find((s) => s.name === parametri.name) : undefined;
+  const argomenti = oggetto(parametri.arguments);
+  let letture: D1PreparedStatement[] = [];
+  let sbagliato: ErroreUso | null = null;
+  if (strumento) {
+    try {
+      verifica(argomenti, strumento.inputSchema);
+      letture = [...istruzioniContesto(env), ...strumento.letture(env, argomenti)];
+    } catch (e) {
+      if (!(e instanceof ErroreUso)) throw e;
+      sbagliato = e;
+    }
+  }
+  const letti = await controllaClaude(chiave, env, letture);
+  if (!letti) return rifiutaClaude(richiesta, origine);
+
   switch (metodo) {
     case "initialize": {
       const chiesta = String(parametri.protocolVersion ?? "");
@@ -89,12 +106,13 @@ export async function rispondiMcp(richiesta: Request, env: Env, origine: string)
     case "ping":
       return riesce({});
     case "tools/list":
-      return riesce({ tools: STRUMENTI.map(({ esegui: _, ...definizione }) => definizione), ...duraPoco });
+      return riesce({ tools: STRUMENTI.map(({ esegui: _e, letture: _l, ...definizione }) => definizione), ...duraPoco });
     case "tools/call": {
-      const strumento = STRUMENTI.find((s) => s.name === parametri.name);
       if (!strumento) return errore(id, -32602, "Strumento sconosciuto");
       try {
-        const testi = await strumento.esegui(env, oggetto(parametri.arguments));
+        if (sbagliato) throw sbagliato;
+        const contesto = componiContesto(letti.slice(0, LETTURE_CONTESTO));
+        const testi = await strumento.esegui(env, argomenti, contesto, letti.slice(LETTURE_CONTESTO));
         return riesce({ content: testi.map((text) => ({ type: "text", text })), isError: false });
       } catch (e) {
         // Gli errori d'uso sono spiegati a Claude; di quelli imprevisti si dice solo che ci sono.

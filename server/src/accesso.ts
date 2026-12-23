@@ -5,6 +5,7 @@ import {
   corpoLimitato,
   type Env,
   epocaAccesso,
+  firma,
   pagina,
   rispostaJson,
   sha256,
@@ -303,10 +304,16 @@ interface RigaToken {
   chiuso: number | null;
 }
 
+const CERCA_TOKEN = "SELECT famiglia, cliente, epoca, scade, sostituisce, chiuso FROM token WHERE impronta = ?1 AND tipo = ?2";
+
 async function cercaToken(env: Env, testo: string, tipo: "accesso" | "rinnovo"): Promise<RigaToken | null> {
   const riga = await env.DB.prepare(
-    "SELECT famiglia, cliente, epoca, scade, sostituisce, chiuso FROM token WHERE impronta = ?1 AND tipo = ?2",
+    CERCA_TOKEN,
   ).bind(await sha256(testo), tipo).first<RigaToken>();
+  return tokenValido(env, riga);
+}
+
+async function tokenValido(env: Env, riga: RigaToken | null | undefined): Promise<RigaToken | null> {
   return riga && riga.scade > adesso() && riga.epoca === (await epocaAccesso(env)) ? riga : null;
 }
 
@@ -339,7 +346,7 @@ async function rinnova(modulo: URLSearchParams, env: Env): Promise<Response> {
 }
 
 async function nuovaCoppia(env: Env, famiglia: string, cliente: string, sostituisce: string | null): Promise<Response> {
-  const [accesso, rinnovo, epoca, ora] = [casuale(), casuale(), await epocaAccesso(env), adesso()];
+  const [accesso, rinnovo, epoca, ora] = [await firmaChiave(env, casuale(24)), casuale(), await epocaAccesso(env), adesso()];
   const inserisci = env.DB.prepare(
     `INSERT INTO token (impronta, tipo, famiglia, cliente, epoca, scade, sostituisce)
      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`,
@@ -363,14 +370,37 @@ export function chiaveRicevuta(richiesta: Request): string | null {
   return /^Bearer ([A-Za-z0-9_-]{20,200})$/i.exec(richiesta.headers.get("Authorization") ?? "")?.[1] ?? null;
 }
 
-/** Restituisce null se la richiesta è autorizzata, altrimenti la risposta di rifiuto. */
-export async function controllaClaude(richiesta: Request, env: Env, origine: string): Promise<Response | null> {
+const LUNGHEZZA_SEME = 32;
+
+/** La chiave porta con sé la firma del server: si riconosce una chiave inventata senza cercarla nel database. */
+export async function firmaChiave(env: Env, seme: string): Promise<string> {
+  return seme + (await firma(env, "accesso", seme));
+}
+
+/** La chiave ricevuta, solo se l'ha creata questo server. Può essere scaduta o revocata: lo dice [controllaClaude]. */
+export async function chiaveFirmata(richiesta: Request, env: Env): Promise<string | null> {
   const chiave = chiaveRicevuta(richiesta);
-  const riga = chiave ? await cercaToken(env, chiave, "accesso") : null;
-  if (riga) {
-    await chiudiPrecedente(env, riga);
-    return null;
-  }
+  if (!chiave || chiave.length <= LUNGHEZZA_SEME) return null;
+  return (await uguali(chiave, await firmaChiave(env, chiave.slice(0, LUNGHEZZA_SEME)))) ? chiave : null;
+}
+
+/**
+ * Controlla che la chiave sia valida ora e, nello stesso viaggio verso il database, esegue le [letture]
+ * indicate: ogni viaggio costa CPU. Se la chiave non vale restituisce null e ciò che è stato letto si butta.
+ */
+export async function controllaClaude(
+  chiave: string, env: Env, letture: D1PreparedStatement[],
+): Promise<D1Result<Record<string, string | number | null>>[] | null> {
+  const [trovato, ...letti] = await env.DB.batch<Record<string, string | number | null>>([
+    env.DB.prepare(CERCA_TOKEN).bind(await sha256(chiave), "accesso"), ...letture,
+  ]);
+  const riga = await tokenValido(env, trovato!.results[0] as unknown as RigaToken | undefined);
+  if (!riga) return null;
+  await chiudiPrecedente(env, riga);
+  return letti;
+}
+
+export function rifiutaClaude(richiesta: Request, origine: string): Response {
   const errore = richiesta.headers.has("Authorization") ? 'error="invalid_token", ' : "";
   return rispostaJson({ error: "invalid_token", error_description: "Autorizzazione mancante o scaduta" }, 401, {
     "WWW-Authenticate":

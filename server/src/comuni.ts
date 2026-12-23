@@ -57,14 +57,20 @@ export async function uguali(a: string, b: string): Promise<boolean> {
   return differenza === 0;
 }
 
-async function firma(env: Env, uso: string, testo: string): Promise<string> {
-  const chiave = await crypto.subtle.importKey(
-    "raw",
-    codifica.encode(env.CODICE_ACCESSO!),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
+let ultimaChiave: { codice: string; chiave: Promise<CryptoKey> } | null = null;
+
+export async function firma(env: Env, uso: string, testo: string): Promise<string> {
+  if (ultimaChiave?.codice !== env.CODICE_ACCESSO) {
+    const importa = crypto.subtle.importKey(
+      "raw",
+      codifica.encode(env.CODICE_ACCESSO!),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["sign"],
+    );
+    ultimaChiave = { codice: env.CODICE_ACCESSO!, chiave: importa };
+  }
+  const chiave = await ultimaChiave!.chiave;
   const dati = codifica.encode(`${uso}\n${testo}`);
   return base64url(new Uint8Array(await crypto.subtle.sign("HMAC", chiave, dati)));
 }
@@ -88,13 +94,19 @@ export async function apri<T>(env: Env, uso: string, sigillato: string): Promise
 
 /** Cambia quando cambia il codice di accesso: così cambiarlo scollega tutto. */
 export async function epocaAccesso(env: Env): Promise<string> {
-  return (await firma(env, "epoca", "")).slice(0, 16);
+  // Il codice cambia solo pubblicando di nuovo: finché è lo stesso non serve rifare la firma.
+  if (ultimaEpoca?.codice !== env.CODICE_ACCESSO) {
+    ultimaEpoca = { codice: env.CODICE_ACCESSO, epoca: (await firma(env, "epoca", "")).slice(0, 16) };
+  }
+  return ultimaEpoca!.epoca;
 }
+let ultimaEpoca: { codice: string | undefined; epoca: string } | null = null;
 
 const INTESTAZIONI = {
   "Cache-Control": "no-store",
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "no-referrer",
+  "Strict-Transport-Security": "max-age=31536000",
 };
 
 export function rispostaJson(corpo: unknown, stato = 200, altre: HeadersInit = {}): Response {
@@ -132,8 +144,11 @@ export function testoHtml(testo: string): string {
 
 /** Legge il corpo senza superare il limite, anche se la dimensione non è dichiarata. */
 export async function corpoLimitato(richiesta: Request, massimo: number): Promise<string | null> {
-  if (Number(richiesta.headers.get("Content-Length") ?? 0) > massimo) return null;
+  const dichiarata = richiesta.headers.get("Content-Length");
+  if (Number(dichiarata ?? 0) > massimo) return null;
   if (!richiesta.body) return "";
+  // Con la lunghezza dichiarata il corpo non può essere più lungo: leggerlo in un colpo costa molta meno CPU.
+  if (dichiarata !== null && /^\d+$/.test(dichiarata)) return richiesta.text();
   const pezzi: Uint8Array[] = [];
   let totale = 0;
   const lettore = richiesta.body.getReader();
@@ -158,6 +173,8 @@ export async function corpoLimitato(richiesta: Request, massimo: number): Promis
 
 /** Testo per le ricerche: senza accenti, maiuscole e punteggiatura. Uguale nell'app. */
 export function normalizza(testo: string): string {
+  // Senza lettere accentate il risultato è lo stesso e costa molto meno.
+  if (/^[\x00-\x7f]*$/.test(testo)) return testo.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
   return testo
     .normalize("NFD")
     .replace(/\p{M}+/gu, "")

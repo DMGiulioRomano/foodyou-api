@@ -30,6 +30,7 @@ import com.maksimowiczm.foodyou.goals.domain.entity.DailyGoal
 import com.maksimowiczm.foodyou.goals.domain.entity.MacronutrientGoal
 import com.maksimowiczm.foodyou.goals.domain.repository.GoalsRepository
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.first
@@ -81,6 +82,9 @@ internal class Esecutore(
     private val orologio: DateProvider,
     private val eventi: EventBus,
 ) {
+    /** Quanto può durare un comando prima di essere annullato. Solo le prove lo accorciano. */
+    internal var tempoMassimo: Duration = 60.seconds
+
     /**
      * Ripetere la chiamata con lo stesso comando restituisce l'esito già registrato senza rifare
      * nulla. Un comando sbagliato viene registrato come rifiutato e non ferma i successivi.
@@ -95,7 +99,7 @@ internal class Esecutore(
             if (comando.strumento != "imposta_obiettivi") {
                 transazioni.withTransaction {
                     // Il limite sta dentro: Room non trasmette alla transazione un annullamento esterno.
-                    withTimeout(TEMPO_MASSIMO) { registra(comando, applica(comando, daPubblicare)) }
+                    withTimeout(tempoMassimo) { registra(comando, applica(comando, daPubblicare)) }
                 }
             }
         } catch (e: ComandoRifiutato) {
@@ -648,6 +652,5 @@ internal class Esecutore(
     private companion object {
         const val NUOVO = "nuovo:"
         const val MASSIMO_RIGHE = 2000
-        val TEMPO_MASSIMO = 60.seconds
     }
 }

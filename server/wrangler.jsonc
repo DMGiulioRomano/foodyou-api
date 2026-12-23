@@ -5,6 +5,7 @@
   "name": "foodyou-api",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
+  "minify": true,
   "workers_dev": true,
   "preview_urls": false,
   // Nessun registro delle richieste: potrebbe contenere dati del diario.

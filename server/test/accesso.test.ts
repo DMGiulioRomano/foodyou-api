@@ -227,6 +227,32 @@ test("cambiare il codice di accesso scollega tutto", async () => {
   assert.equal((await t.richiesta("GET", "/app/comandi")).status, 401);
 });
 
+test("una chiave inventata o ritoccata viene respinta, anche se ha la forma giusta", async () => {
+  const { memoria } = await collegaClaude(s.url);
+  const vera: string = memoria.token.access_token;
+  assert.equal((await mcp(ELENCO, { Authorization: `Bearer ${vera}` })).status, 200);
+  const cambiata = (i: number) => vera.slice(0, i) + (vera[i] === "A" ? "B" : "A") + vera.slice(i + 1);
+  for (const falsa of [cambiata(0), cambiata(31), cambiata(32), cambiata(vera.length - 2), vera.slice(0, 32), vera.slice(0, -1), "A".repeat(vera.length), memoria.token.refresh_token]) {
+    assert.equal((await mcp(ELENCO, { Authorization: `Bearer ${falsa}` })).status, 401);
+  }
+  // Firmata davvero, ma revocata: la firma da sola non basta.
+  await s.db.prepare("DELETE FROM token").run();
+  assert.equal((await mcp(ELENCO, { Authorization: `Bearer ${vera}` })).status, 401);
+});
+
+test("senza cifratura il server non accetta niente", async () => {
+  const pagina = await s.manda("http://diario.esempio.test/?x=1");
+  assert.equal(pagina.status, 308);
+  assert.equal(pagina.headers.get("Location"), "https://diario.esempio.test/?x=1");
+  for (const percorso of ["/", "/authorize", "/token", "/mcp", "/app/comandi"]) {
+    const r = await s.manda(`http://diario.esempio.test${percorso}`, { method: "POST", body: "codice=x" });
+    assert.equal(r.status, 403, percorso);
+  }
+  const sicura = await s.manda("https://diario.esempio.test/");
+  assert.equal(sicura.status, 200);
+  assert.match(sicura.headers.get("Strict-Transport-Security") ?? "", /max-age/);
+});
+
 test("il codice QR si legge e contiene il testo giusto", async () => {
   const { default: qrcode } = await import("qrcode-generator");
   const { default: jsQR } = await import("jsqr") as any;

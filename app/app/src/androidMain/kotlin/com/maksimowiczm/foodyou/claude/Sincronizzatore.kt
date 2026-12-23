@@ -270,7 +270,8 @@ internal class Sincronizzatore(
 
     private companion object {
         const val TAG = "Claude"
-        const val MASSIMO_PEZZO = 400_000
+        /** Il server ha 10 ms di CPU per richiesta: 400 KB ne usavano 24, 60 KB meno di 5 (misurato su Cloudflare). */
+        const val MASSIMO_PEZZO = 60_000
         const val MASSIMO_ELEMENTO = 500_000
         const val MASSIMO_GIRI = 100
         const val MASSIMO_DOCUMENTI = 500

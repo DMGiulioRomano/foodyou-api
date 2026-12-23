@@ -13,7 +13,7 @@ export const RITORNO = "http://localhost:3118/callback";
 
 export async function avviaServer(codice: string | null = CODICE) {
   const pacchetto = await build({
-    entryPoints: [`${radice}src/index.ts`], bundle: true, format: "esm", target: "es2024", write: false,
+    entryPoints: [`${radice}src/index.ts`], bundle: true, format: "esm", target: "es2024", write: false, external: ["cloudflare:workers"],
   });
   const cimd = { risposta: () => new RispostaFinta("no", { status: 404 }) as RispostaFinta, chiamate: [] as string[] };
   const mf = new Miniflare(convertV4MiniflareOptions({
@@ -33,7 +33,9 @@ export async function avviaServer(codice: string | null = CODICE) {
     const sql = readFileSync(`${radice}migrations/${file}`, "utf8").replace(/^--.*$/gm, "");
     for (const istruzione of sql.split(";").map((s) => s.trim()).filter(Boolean)) await db.prepare(istruzione).run();
   }
-  return { url, db, cimd, chiudi: () => mf.dispose() };
+  // Per provare indirizzi diversi da localhost, che da qui non si possono raggiungere davvero.
+  const manda = (indirizzo: string, opzioni: Record<string, unknown> = {}) => mf.dispatchFetch(indirizzo, { redirect: "manual", ...opzioni });
+  return { url, db, cimd, manda, chiudi: () => mf.dispose() };
 }
 
 export type Server = Awaited<ReturnType<typeof avviaServer>>;
