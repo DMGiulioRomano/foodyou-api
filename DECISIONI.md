@@ -42,6 +42,7 @@ Una riga per scelta, con il motivo. Le più recenti in fondo.
 | 2026-12-23 | Il server rimanda da `http` a `https` e rifiuta gli invii non cifrati | `workers.dev` risponde anche in chiaro: il codice di accesso non deve mai viaggiare così |
 | 2026-12-23 | Niente spazio KV per OAuth | Codici e autorizzazioni stanno già nel database, che ha la giurisdizione `eu` |
 | 2026-12-23 | Dopo «Ripristina» l'app si chiude e va riaperta a mano, come dopo «Sostituisci il database» | Riaprendosi da sola, ogni tanto restava chiusa: Android affidava la nuova schermata al processo che stava per finire. Un processo separato che la riaprisse non ha funzionato nell'emulatore |
+| 2026-12-23 | Indici su data di conclusione e impronta dei comandi | D1 gratuito conta le righe lette, 5 milioni al giorno. Senza indici ogni domanda di Claude e ogni sincronizzazione rileggevano tutti i comandi degli ultimi 90 giorni: con 1.800 comandi, 1.803 righe invece di 23 |
 
 ## Unire un aggiornamento futuro di Food You
 

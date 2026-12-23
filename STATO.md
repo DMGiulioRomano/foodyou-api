@@ -12,7 +12,7 @@ I fallimenti precedenti venivano quasi tutti dalla prova (tempi, tocchi sotto la
 
 | Cosa | Come è provato |
 | --- | --- |
-| Server: accesso OAuth, coda, copia, 15 strumenti | 42 test con D1 locale |
+| Server: accesso OAuth, coda, copia, 15 strumenti | 43 test con D1 locale |
 | App: comandi, sincronizzazione, backup, CSV | 66 test senza emulatore, 26 dei quali sul collegamento con Claude, compreso il limite di 60 secondi per comando; il database Room è vero |
 | APK release firmato e installabile | Compilato, firmato con una chiave di prova, verificato con `apksigner` e installato nell'emulatore |
 | Schema Room invariato (`ca27fee35bbdfeaaa21e6d7770b95444`, versione 32) | Controllato nello schema, nel codice generato e nel database dell'app, prima e dopo tutte le modifiche |
@@ -60,6 +60,8 @@ Un subagente che non ha scritto il codice lo ha confrontato con l'incarico. Ha s
 | imposta_obiettivi | 1,4 | 3,0 | 5,5 |
 
 Collegamento, sincronizzazione del telefono e pagina di gestione: massimo 5,7 ms a caldo (45 chiamate per riga) e 5,3 a freddo.
+
+Le misure di velocità con dati finti hanno superato il limite gratuito di D1: 15,7 milioni di righe lette in un giorno contro 5. Fino alla mezzanotte UTC il server ha risposto «errore_interno» a tutto ciò che usa il database. Gli indici della migrazione 0002 riducono le letture; vanno ancora pubblicati e controllati su Cloudflare. Prima di altre misure ripetute conviene guardare il consumo con `wrangler d1 info`.
 
 ## Da provare al passo 5, sull'OPPO, con dati finti
 
