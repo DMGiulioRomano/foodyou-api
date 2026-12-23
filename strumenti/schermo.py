@@ -17,8 +17,13 @@ def adb(*argomenti):
     return subprocess.run(["adb", *argomenti], capture_output=True, timeout=60).stdout
 
 
-# In fondo allo schermo c'è la barra di Android: copre ciò che le sta sotto e ne riceve i tocchi.
-PARTE_LIBERA = 0.94
+def fine_libera():
+    """In fondo c'è la barra di Android: copre ciò che le sta sotto e ne riceve i tocchi.
+
+    Conta l'altezza dello schermo: pannelli e finestre di dialogo sono più bassi.
+    """
+    altezza = int(re.findall(rb"\d+x(\d+)", adb("shell", "wm", "size"))[-1])
+    return altezza * 0.945
 
 
 def nodi():
@@ -28,14 +33,13 @@ def nodi():
     if fine < 0:
         return []
     trovati = []
-    altezza = 0
     for nodo in ET.fromstring(grezzo[grezzo.find("<?xml"): fine + len("</hierarchy>")]).iter("node"):
-        x1, y1, x2, y2 = map(int, re.findall(r"-?\d+", nodo.get("bounds")))
-        altezza = max(altezza, y2)
         testo = nodo.get("text") or nodo.get("content-desc")
         if testo:
+            x1, y1, x2, y2 = map(int, re.findall(r"-?\d+", nodo.get("bounds")))
             trovati.append((testo, (x1 + x2) // 2, (y1 + y2) // 2))
-    return [(testo, x, y) for testo, x, y in trovati if y < altezza * PARTE_LIBERA]
+    limite = fine_libera()
+    return [(testo, x, y) for testo, x, y in trovati if y < limite]
 
 
 def aspetta(regex, secondi):
