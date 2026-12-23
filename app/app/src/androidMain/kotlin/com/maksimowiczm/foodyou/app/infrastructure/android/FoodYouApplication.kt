@@ -7,6 +7,7 @@ import com.maksimowiczm.foodyou.app.BuildConfig
 import com.maksimowiczm.foodyou.app.di.initKoin
 import com.maksimowiczm.foodyou.claude.Attivita
 import com.maksimowiczm.foodyou.claude.Backup
+import com.maksimowiczm.foodyou.claude.RiavvioActivity
 import com.maksimowiczm.foodyou.common.domain.date.DateProvider
 import com.maksimowiczm.foodyou.common.domain.event.EventBus
 import com.maksimowiczm.foodyou.settings.domain.event.AppLaunchEvent
@@ -26,6 +27,7 @@ class FoodYouApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        if (RiavvioActivity.inCorso()) return
 
         // Prima di tutto il resto: qui il database non è ancora aperto.
         Backup.completaRipristino(this)

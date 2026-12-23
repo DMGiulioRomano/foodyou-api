@@ -53,7 +53,7 @@ internal class ClaudeViewModel(
 
     fun ripristina(nome: String) = esegui {
         sincronizzatore.sostituisciDatabase { backup.preparaRipristino(nome) }
-        Attivita.riavvia(context)
+        RiavvioActivity.riavvia(context)
     }
 
     private fun esegui(azione: suspend () -> Unit) {
