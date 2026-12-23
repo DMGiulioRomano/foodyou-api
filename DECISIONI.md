@@ -35,6 +35,12 @@ Una riga per scelta, con il motivo. Le più recenti in fondo.
 | 2026-12-22 | Le prove del server usano `node:test` e Miniflare, non il plugin di Vitest | Meno dipendenze; lo stesso motore di Cloudflare |
 | 2026-12-22 | «Già presente» confronta nome, marca e codice con i prodotti visibili da Claude, non l'origine esatta | Il CSV non contiene l'origine: con quel confronto, reimportare un prodotto scaricato creerebbe un doppione |
 | 2026-12-22 | Con i macronutrienti in grammi l'energia è la loro somma; cambiare solo l'energia li riproporziona | È così anche nella schermata degli obiettivi dell'app |
+| 2026-12-23 | L'ora locale dei fusi europei si calcola a mano, senza `Intl` | Il primo `Intl.DateTimeFormat` con un fuso usa da solo quasi tutti i 10 ms di CPU; un test lo confronta con `Intl` fino al 2037 |
+| 2026-12-23 | All'avvio il server fa un giro a vuoto di ogni strumento con dati inventati e un database finto (`riscaldamento.ts`) | Con poche richieste al giorno riparte quasi sempre da zero; il tempo di avvio ha un limite a parte (1 secondo) |
+| 2026-12-23 | Le chiavi di accesso di Claude portano la firma del server; validità, contesto e letture partono in un solo viaggio al database | Ogni viaggio costa circa 0,8 ms di CPU; la firma respinge le chiavi inventate prima di leggere qualsiasi cosa. Scadenza e revoca si controllano sempre |
+| 2026-12-23 | L'app invia la copia a blocchi da 60 KB invece di 400 | 400 KB usavano 24 ms di CPU su Cloudflare, 60 KB meno di 6 |
+| 2026-12-23 | Il server rimanda da `http` a `https` e rifiuta gli invii non cifrati | `workers.dev` risponde anche in chiaro: il codice di accesso non deve mai viaggiare così |
+| 2026-12-23 | Niente spazio KV per OAuth | Codici e autorizzazioni stanno già nel database, che ha la giurisdizione `eu` |
 
 ## Unire un aggiornamento futuro di Food You
 

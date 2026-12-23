@@ -1,6 +1,6 @@
 # Stato
 
-Aggiornato il 2026-12-22, fine della Parte A.
+Aggiornato il 2026-12-23, Parte B: server pubblicato e misurato su Cloudflare con dati finti.
 
 ## Fatto e provato
 
@@ -8,8 +8,8 @@ La prova completa gira su GitHub Actions con un solo comando (`strumenti/prova-c
 
 | Cosa | Come è provato |
 | --- | --- |
-| Server: accesso OAuth, coda, copia, 15 strumenti | 33 test con D1 locale |
-| App: comandi, sincronizzazione, backup, CSV | 64 test senza emulatore, 24 dei quali sul collegamento con Claude; il database Room è vero |
+| Server: accesso OAuth, coda, copia, 15 strumenti | 42 test con D1 locale |
+| App: comandi, sincronizzazione, backup, CSV | 66 test senza emulatore, 26 dei quali sul collegamento con Claude, compreso il limite di 60 secondi per comando; il database Room è vero |
 | APK release firmato e installabile | Compilato, firmato con una chiave di prova, verificato con `apksigner` e installato nell'emulatore |
 | Schema Room invariato (`ca27fee35bbdfeaaa21e6d7770b95444`, versione 32) | Controllato nello schema, nel codice generato e nel database dell'app, prima e dopo tutte le modifiche |
 | Tutti i 15 strumenti, dal client MCP fino al database dell'app e ritorno | Prova completa |
@@ -25,15 +25,44 @@ La prova completa gira su GitHub Actions con un solo comando (`strumenti/prova-c
 
 Un subagente che non ha scritto il codice lo ha confrontato con l'incarico. Ha segnalato dieci problemi: nove corretti, uno (l'origine nel confronto «già presente») risolto in modo diverso e spiegato in [DECISIONI.md](DECISIONI.md).
 
+## Provato su Cloudflare, piano gratuito, con dati finti
+
+- `strumenti/pubblica-server.sh`, con e senza `--nuovo-codice`. Il database ha la giurisdizione `eu`, controllata prima di metterci dati.
+- Accesso negato: i 15 strumenti senza chiave e con chiave falsa, telefono senza chiave, codice di accesso sbagliato, QR inventato, origine estranea, codice monouso riusato, connessione non cifrata.
+- Dopo il cambio del codice non valgono più né il codice vecchio, né l'accesso di Claude, né la chiave del telefono. Poi i dati finti sono stati eliminati: tabelle vuote.
+- Tempo di CPU, limite 10 ms. Copia di circa 500 KB: 60 prodotti, 40 ricette, 60 giorni da 10 voci. Nessuna risposta sbagliata e nessun errore per limite di CPU. Valori dalle statistiche di Cloudflare, che sono a campione. «A caldo» sono 60 chiamate per riga; «a freddo» 4 chiamate subito dopo una ripubblicazione.
+
+| Strumento | Tipico a caldo (ms) | Massimo a caldo (ms) | Massimo a freddo (ms) |
+| --- | --- | --- | --- |
+| leggi_giorno, un giorno | 1,1 | 2,5 | 2,3 |
+| leggi_giorno, tutti i nutrienti | 1,3 | 3,9 | 5,2 |
+| leggi_giorno, 60 giorni | 1,5 | 6,4 | 4,5 |
+| leggi_obiettivi | 1,0 | 1,9 | 2,9 |
+| cerca_cibo, una parola | 0,9 | 3,0 | 1,7 |
+| cerca_cibo, 20 risultati con dettagli | 1,4 | 2,6 | 4,2 |
+| leggi_ricetta | 0,9 | 1,7 | 1,9 |
+| esporta_csv | 1,0 | 2,0 | 1,7 |
+| stato_comandi, ultimi 10 | 1,0 | 1,5 | 3,6 |
+| stato_comandi, ultimi 50 | 1,9 | 2,8 | 4,3 |
+| aggiungi_al_diario, una voce | 1,5 | 2,7 | 3,6 |
+| aggiungi_al_diario, 10 voci | 1,6 | 3,2 | 3,0 |
+| modifica_voce | 1,3 | 3,0 | 4,5 |
+| elimina_voce | 1,2 | 3,8 | 3,2 |
+| crea_prodotto | 1,0 | 3,6 | 5,8 |
+| modifica_prodotto | 1,2 | 3,9 | 2,4 |
+| importa_csv, 50 prodotti | 1,2 | 4,4 | 2,8 |
+| crea_ricetta | 1,7 | 3,6 | 3,7 |
+| modifica_ricetta | 1,4 | 4,1 | 3,1 |
+| imposta_obiettivi | 1,4 | 3,0 | 5,5 |
+
+Collegamento, sincronizzazione del telefono e pagina di gestione: massimo 5,7 ms a caldo (45 chiamate per riga) e 5,3 a freddo.
+
 ## Non provato
 
-- **Server vero su Cloudflare**, database nell'Unione Europea compreso. `strumenti/pubblica-server.sh` è stato provato solo con un Cloudflare finto e con `wrangler deploy --dry-run`.
-- **Limite di 10 ms di CPU per richiesta** del piano gratuito: si misura solo su Cloudflare. In locale una lettura normale ne usa 7-10, quindi il margine è poco.
 - **Claude vero**, dal telefono e dal sito: la prova usa il client MCP ufficiale.
 - **Il telefono di destinazione**: installazione, fotocamera per il codice QR (provata solo la lettura dell'immagine), sincronizzazione con app chiusa. Il produttore limita molto le app in background.
 - **Passaggio dei dati dall'app originale** con «Sostituisci il database»: la parte che scambia il file è dell'app originale; la scelta del file a mano non è stata provata nell'emulatore.
 - **Workflow «APK firmato»**: serve la chiave personale e si avvia solo a mano. La firma con una chiave creata allo stesso modo è stata provata in locale.
-- **Limite di 60 secondi per comando nell'app**: la correzione è stata provata dal revisore su una copia del codice, ma nel repository non c'è un test che la copra. Il caso che lo faceva scattare (ricetta senza ingredienti) ha invece il suo test.
 - **Nomi dei menu nella guida**: quelli di ColorOS, Cloudflare, GitHub e claude.ai vengono da documentazione e guide in rete, non da una prova. Possono essere un po' diversi.
 - **Risposte lente o rifiutate da Claude** con diari di anni o risposte molto lunghe: provato solo con 60 giorni di diario.
 - **Interruzione della corrente** del telefono: è stato provato solo che l'app venga uccisa.
