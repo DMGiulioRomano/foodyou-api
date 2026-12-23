@@ -53,7 +53,8 @@ const uccidi = () => {
 };
 const attivita = shell(`cmd package resolve-activity --brief -c android.intent.category.LAUNCHER ${PACCHETTO}`).split("\n").at(-1)!.trim();
 const apri = () => shell(`am start -W -n ${attivita}`);
-const riduci = () => shell("input keyevent KEYCODE_HOME");
+/** Poi aspetta: se si riapre prima che Android l'abbia fermata, l'app non si accorge di essere tornata visibile. */
+const riduci = () => shell("input keyevent KEYCODE_HOME; sleep 2");
 
 /** Aspetta un testo; se non si vede, torna in cima e scorre tutta la schermata. */
 function vedi(regex: string, secondi = 8): string {
@@ -208,9 +209,19 @@ async function prova(nome: string, fai: () => Promise<string | void>) {
 
 async function collegaTelefono() {
   const testo = await codiceTelefono(URL_SERVER, CODICE);
-  tocca("^Incolla$");
-  tocca("^Testo sotto il codice QR$");
-  shell(`input text '${testo}'`);
+  // Se l'emulatore è lento Android scarta parte dei tasti: si preme Collega solo con il testo intero.
+  for (let i = 0; ; i++) {
+    tocca("^Incolla$");
+    tocca("^Testo sotto il codice QR$");
+    await attendi(1500);
+    for (const pezzo of testo.match(/.{1,12}/g)!) shell(`input text '${pezzo}'`);
+    let intero = false;
+    for (let s = 0; s < 5 && !intero; s++) intero = testi().includes(testo);
+    if (intero) break;
+    pretendi(i < 3, "l'emulatore non riesce a scrivere il codice per intero");
+    scrivi(`        (codice scritto solo in parte dall'emulatore, tentativo ${i + 1})`);
+    tocca("^Annulla$");
+  }
   tocca("^Collega$");
   schermo("aspetta", "^Collegato$", "60");
 }
@@ -410,9 +421,7 @@ try {
       const righe = Array.from({ length: 150 }, (_, n) => `Lotto ${i} riga ${n},${n}`).join("\n");
       const grande = await manda("importa_csv", { csv: `Name,Energy (kcal)\n${righe}` });
       const voci = await manda("aggiungi_al_diario", { voci: [1, 2, 3].map((n) => ({ pasto: "Cena", manuale: { nome: `${nome}.${n}`, nutrienti: { energia_kcal: n } } })) });
-      // Sincronizza anche quando torna visibile: Android deve prima averla messa da parte davvero.
       riduci();
-      await attendi(2000);
       rete.ritardo = ms;
       rete.guasto = tipo;
       const processo = pid();
