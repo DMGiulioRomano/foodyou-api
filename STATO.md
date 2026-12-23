@@ -22,7 +22,7 @@ I fallimenti precedenti venivano quasi tutti dalla prova (tempi, tocchi sotto la
 | Voce inesistente | Errore chiaro, i comandi seguenti vengono applicati |
 | CSV esportato e reimportato | Nessun doppione; virgolette, accenti e righe multiple intatti |
 | Modifica fatta a mano nell'app | Arriva a Claude da sola |
-| Limite giornaliero di D1 esaurito | L'app funziona e riprende da sola; Claude risponde «NON FATTO»; nessun comando perso o doppio |
+| Limite giornaliero di D1 esaurito | Limite simulato. L'app funziona e, riaperta dopo la fine del limite, recupera tutto; Claude risponde «NON FATTO»; nessun comando perso o doppio. Non provato: il recupero ad app chiusa dopo questo limite (con il server spento funziona, riga sotto) |
 | Server spento, app chiusa | L'app funziona; il comando viene applicato in background senza aprirla |
 | Backup e ripristino, revoca e nuovo collegamento | Prova completa; ripristino ripetuto 60 volte |
 | Nessun dato del diario nei log | Cercato nel log di Android e del server |
