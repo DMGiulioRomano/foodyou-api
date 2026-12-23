@@ -69,13 +69,24 @@ Corretto, **ma non ancora pubblicato su Cloudflare**: nessuna operazione rilegge
 ## Da provare al passo 5, sull'OPPO, con dati finti
 
 - [ ] **Ripristina**: l'app si chiude, avvisa, la si riapre a mano e i dati sono quelli giusti.
-- [ ] **Pulsanti in basso nei pannelli**, come «Delete entry»: non sono coperti dalla barra di Android.
-- [ ] **Sincronizzazione ad app chiusa**.
+- [x] **Pulsanti in basso nei pannelli**, provato il 2026-12-23 con una voce finta creata a mano da «Aggiunta rapida», app non collegata al server. Con la barra a tre pulsanti di Android «Elimina voce» si legge per intero, funziona al primo tocco e la voce sparisce. Provato solo il pannello delle voci del diario.
+- [ ] **Sincronizzazione ad app chiusa**. Impostazioni preparate il 2026-12-23, effetto non ancora provato.
+
+Impostazioni di Food You API su ColorOS 11.1, riferite dal proprietario:
+
+| Impostazione | Stato |
+| --- | --- |
+| Gestione app → Elenco app → Food You API → Utilizzo batteria: «Consenti attività in background» | Accesa il 2026-12-23 |
+| Stessa schermata: «Consenti avvio automatico» | Accesa il 2026-12-23 |
+| Batteria → Altre impostazioni batteria → Ottimizza uso batteria → Food You API | «Non ottimizzare» |
+| Modalità risparmio energetico, di tutto il telefono | Accesa, non cambiata: può ritardare la sincronizzazione ad app chiusa |
+| Ottimizzazione standby durante il sonno, di tutto il telefono | Accesa, non cambiata: può ritardarla di notte |
+| Super risparmio energetico | Stato non riferito |
 
 ## Non provato
 
 - **Claude vero**, dal telefono e dal sito: la prova usa il client MCP ufficiale.
-- **Il telefono di destinazione**: installazione, fotocamera per il codice QR (provata solo la lettura dell'immagine), sincronizzazione con app chiusa. Il produttore limita molto le app in background.
+- **Il telefono di destinazione**: l'app è installata accanto all'originale e si usa, ma mancano la fotocamera per il codice QR (provata solo la lettura dell'immagine) e la sincronizzazione, anche con app chiusa. Il produttore limita molto le app in background.
 - **Passaggio dei dati dall'app originale** con «Sostituisci il database»: la parte che scambia il file è dell'app originale; la scelta del file a mano non è stata provata nell'emulatore.
 - **Workflow «APK firmato»**: serve la chiave personale e si avvia solo a mano. La firma con una chiave creata allo stesso modo è stata provata in locale.
 - **Nomi dei menu nella guida**: quelli di ColorOS, Cloudflare, GitHub e claude.ai vengono da documentazione e guide in rete, non da una prova. Possono essere un po' diversi.
