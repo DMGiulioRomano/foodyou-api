@@ -11,6 +11,9 @@ import com.maksimowiczm.foodyou.common.domain.date.DateProvider
 import com.maksimowiczm.foodyou.common.domain.event.EventBus
 import com.maksimowiczm.foodyou.common.domain.event.IntegrationEvent
 import com.maksimowiczm.foodyou.common.log.Logger
+import com.maksimowiczm.foodyou.food.domain.entity.FoodId
+import com.maksimowiczm.foodyou.food.domain.entity.Product
+import com.maksimowiczm.foodyou.food.domain.repository.ProductRepository
 import com.maksimowiczm.foodyou.food.domain.usecase.CreateProductUseCase
 import com.maksimowiczm.foodyou.food.domain.usecase.CreateRecipeUseCase
 import com.maksimowiczm.foodyou.food.domain.usecase.UpdateProductUseCase
@@ -39,9 +42,11 @@ import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDate
@@ -60,6 +65,7 @@ internal class ServerFinto {
     val comandi = mutableListOf<Voce>()
     val copia = mutableMapOf<Pair<String, String>, JsonObject>()
     val richieste = mutableListOf<String>()
+    val pesoPezzi = mutableListOf<Int>()
     var contrassegno = "a"
     var guasto: String? = null
     var stato = HttpStatusCode.OK
@@ -107,7 +113,9 @@ internal class ServerFinto {
             "manifesto" ->
                 """{"per_pagina":1000,"documenti":[${copia.entries.joinToString(",") { (k, v) -> """["${k.first}","${k.second}","${v.testo("impronta")}"]""" }}]}"""
             "copia" -> {
-                val c = corpo(r.body.toByteArray())
+                val byte = r.body.toByteArray()
+                pesoPezzi += byte.size
+                val c = corpo(byte)
                 c["documenti"]!!.jsonArray.map { it.jsonObject }.forEach { copia[it.testo("tipo")!! to it.testo("chiave")!!] = it }
                 c["elimina"]!!.jsonArray.map { it.jsonObject }.forEach { copia.remove(it.testo("tipo")!! to it.testo("chiave")!!) }
                 "{}"
@@ -124,6 +132,14 @@ internal class ServerFinto {
             else -> error(nome)
         }
     }
+}
+
+/** I prodotti veri, con un guasto a comando: la lettura che non risponde mai. */
+internal class ProdottiBloccabili(private val veri: ProductRepository) : ProductRepository by veri {
+    var bloccati = false
+
+    override fun observeProduct(id: FoodId.Product): Flow<Product?> =
+        if (bloccati) flow { awaitCancellation() } else veri.observeProduct(id)
 }
 
 internal class CifraturaFinta(var rotta: Boolean = false) : MasterCrypto {
@@ -186,8 +202,9 @@ internal class Banco(val context: Context, val server: ServerFinto, val cifratur
             File(context.filesDir, "preferenze.preferences_pb").toOkioPath()
         }
     val dao = database.claudeDao
-    val prodotti = RoomProductRepository(database.productDao)
-    val ricette = RoomRecipeRepository(database.recipeDao, prodotti)
+    private val prodottiVeri = RoomProductRepository(database.productDao)
+    val prodotti = ProdottiBloccabili(prodottiVeri)
+    val ricette = RoomRecipeRepository(database.recipeDao, prodottiVeri)
     val pasti = RoomMealRepository(database.mealDao)
     val diario = RoomFoodDiaryEntryRepository(database, database.measurementDao)
     val manuali = RoomManualDiaryEntryRepository(database.manualDiaryEntryDao)
