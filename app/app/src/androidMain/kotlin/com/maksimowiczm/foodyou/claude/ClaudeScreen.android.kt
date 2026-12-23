@@ -100,7 +100,7 @@ actual fun ClaudeScreen(onBack: () -> Unit, modifier: Modifier) {
             titolo = "Ripristinare questo backup?",
             testo =
                 "Diario, cibi, ricette e obiettivi tornano com'erano: ${momento(quando)}. " +
-                    "Le modifiche fatte dopo si perdono; i dati di adesso vengono prima salvati in un nuovo backup. L'app si riapre da sola.",
+                    "Le modifiche fatte dopo si perdono; i dati di adesso vengono prima salvati in un nuovo backup. L'app si chiude: riaprila tu per completare il ripristino.",
             conferma = "Ripristina",
             onChiudi = { daRipristinare = null },
             onConferma = { viewModel.ripristina(nome) },
