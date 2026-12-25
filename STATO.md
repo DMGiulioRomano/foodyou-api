@@ -1,6 +1,6 @@
 # Stato
 
-Aggiornato il 2026-12-25, Parte B: passo 5 completato con dati finti sul telefono vero; prossimo il passo 6, il connettore in Claude.
+Aggiornato il 2026-12-25, Parte B: passi 5 e 6 completati con dati finti sul telefono vero e con il Claude vero; prossimo il passo 7, i dati veri.
 
 ## Fatto e provato
 
@@ -87,7 +87,7 @@ Impostazioni di Food You API su ColorOS 11.1, riferite dal proprietario:
 
 ## Non provato
 
-- **Claude vero**, dal telefono e dal sito: la prova usa il client MCP ufficiale.
+- **Claude vero**: provati il 2026-12-25, dall'app sul telefono, solo `leggi_giorno`, `aggiungi_al_diario` e `stato_comandi`. Ha mostrato la modifica prima di inviarla, ha detto «in coda» e ha dichiarato l'esito solo dopo il controllo. Gli altri strumenti sono provati con client MCP di prova. Non provato dal sito.
 - **Il telefono di destinazione**: la sincronizzazione ad app chiusa di notte, dopo ore di inattività o dopo un riavvio. Il produttore limita molto le app in background.
 - **Passaggio dei dati dall'app originale** con «Sostituisci il database»: la parte che scambia il file è dell'app originale; la scelta del file a mano non è stata provata nell'emulatore.
 - **Workflow «APK firmato»**: serve la chiave personale e si avvia solo a mano. La firma con una chiave creata allo stesso modo è stata provata in locale.
