@@ -1,6 +1,6 @@
 # Stato
 
-Aggiornato il 2026-12-25, Parte B: passi da 1 a 7 completati, i dati veri sono in Food You API; prossimo il passo 8, la prova finale con la rete mobile.
+Aggiornato il 2026-12-25, Parte B: passi da 1 a 8 completati; istruzioni di ripristino e testo per il progetto Claude scritti, fuori dal repository. Fino all'inizio di gennaio 2027 l'app originale resta installata come riserva.
 
 ## Fatto e provato
 
@@ -91,13 +91,18 @@ Impostazioni di Food You API su ColorOS 11.1, riferite dal proprietario:
 - Dopo la sostituzione l'app può riaprirsi da sola così in fretta che sembra non essersi chiusa. I dati sono comunque giusti.
 - Obiettivi giornalieri reimpostati dal Claude vero con `imposta_obiettivi`, diversi per ogni giorno: sette comandi applicati, valori riletti e uguali a quelli chiesti.
 
+## Prova finale, 2026-12-25
+
+Dal telefono, con la sola rete mobile e il Claude vero: un cibo cercato, aggiunto a oggi, visto nell'app ed eliminato. Il diario è tornato vuoto e il prodotto è rimasto.
+
 ## Non provato
 
-- **Claude vero**: provati il 2026-12-25, dall'app sul telefono, solo `leggi_giorno`, `leggi_obiettivi`, `aggiungi_al_diario`, `imposta_obiettivi` e `stato_comandi`. Ha mostrato la modifica prima di inviarla, ha detto «in coda» e ha dichiarato l'esito solo dopo il controllo. Gli altri strumenti sono provati con client MCP di prova. Non provato dal sito.
+- **Claude vero**: provati il 2026-12-25, dall'app sul telefono, solo `leggi_giorno`, `leggi_obiettivi`, `aggiungi_al_diario`, `imposta_obiettivi`, `cerca_cibo`, `elimina_voce` e `stato_comandi`. Ha mostrato la modifica prima di inviarla, ha detto «in coda» e ha dichiarato l'esito solo dopo il controllo. Gli altri strumenti sono provati con client MCP di prova. Non provato dal sito.
 - **Il telefono di destinazione**: la sincronizzazione ad app chiusa di notte, dopo ore di inattività o dopo un riavvio. Il produttore limita molto le app in background.
 - **Workflow «APK firmato»**: serve la chiave personale e si avvia solo a mano. La firma con una chiave creata allo stesso modo è stata provata in locale.
 - **Nomi dei menu nella guida**: quelli di ColorOS, Cloudflare, GitHub e claude.ai vengono da documentazione e guide in rete, non da una prova. Possono essere un po' diversi.
 - **Risposte lente o rifiutate da Claude** con diari di anni o risposte molto lunghe: provato solo con 60 giorni di diario.
+- **Ritorno all'app originale** con un backup di Food You API: il file ha la stessa versione, più la tabella `ClaudeComando` che l'originale non conosce.
 - **Interruzione della corrente** del telefono: è stato provato solo che l'app venga uccisa.
 - I test di migrazione originali di Food You richiedono l'emulatore: non eseguiti. Lo schema non è cambiato.
 
