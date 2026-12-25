@@ -1,6 +1,6 @@
 # Stato
 
-Aggiornato il 2026-12-25, Parte B: passi 5 e 6 completati con dati finti sul telefono vero e con il Claude vero; prossimo il passo 7, i dati veri.
+Aggiornato il 2026-12-25, Parte B: passi da 1 a 7 completati, i dati veri sono in Food You API; prossimo il passo 8, la prova finale con la rete mobile.
 
 ## Fatto e provato
 
@@ -85,11 +85,16 @@ Impostazioni di Food You API su ColorOS 11.1, riferite dal proprietario:
 | Ottimizzazione standby durante il sonno, di tutto il telefono | Accesa, non cambiata: può ritardarla di notte |
 | Super risparmio energetico | Stato non riferito |
 
+## Passaggio ai dati veri, 2026-12-25
+
+- «Sostituisci il database» provato due volte sul telefono con il backup dell'app originale. Il backup esportato poi da Food You API è identico riga per riga in tutte le tabelle dei dati; in più c'è solo `ClaudeComando`, il registro dei comandi.
+- Dopo la sostituzione l'app può riaprirsi da sola così in fretta che sembra non essersi chiusa. I dati sono comunque giusti.
+- Obiettivi giornalieri reimpostati dal Claude vero con `imposta_obiettivi`, diversi per ogni giorno: sette comandi applicati, valori riletti e uguali a quelli chiesti.
+
 ## Non provato
 
-- **Claude vero**: provati il 2026-12-25, dall'app sul telefono, solo `leggi_giorno`, `aggiungi_al_diario` e `stato_comandi`. Ha mostrato la modifica prima di inviarla, ha detto «in coda» e ha dichiarato l'esito solo dopo il controllo. Gli altri strumenti sono provati con client MCP di prova. Non provato dal sito.
+- **Claude vero**: provati il 2026-12-25, dall'app sul telefono, solo `leggi_giorno`, `leggi_obiettivi`, `aggiungi_al_diario`, `imposta_obiettivi` e `stato_comandi`. Ha mostrato la modifica prima di inviarla, ha detto «in coda» e ha dichiarato l'esito solo dopo il controllo. Gli altri strumenti sono provati con client MCP di prova. Non provato dal sito.
 - **Il telefono di destinazione**: la sincronizzazione ad app chiusa di notte, dopo ore di inattività o dopo un riavvio. Il produttore limita molto le app in background.
-- **Passaggio dei dati dall'app originale** con «Sostituisci il database»: la parte che scambia il file è dell'app originale; la scelta del file a mano non è stata provata nell'emulatore.
 - **Workflow «APK firmato»**: serve la chiave personale e si avvia solo a mano. La firma con una chiave creata allo stesso modo è stata provata in locale.
 - **Nomi dei menu nella guida**: quelli di ColorOS, Cloudflare, GitHub e claude.ai vengono da documentazione e guide in rete, non da una prova. Possono essere un po' diversi.
 - **Risposte lente o rifiutate da Claude** con diari di anni o risposte molto lunghe: provato solo con 60 giorni di diario.
