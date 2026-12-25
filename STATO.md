@@ -1,6 +1,6 @@
 # Stato
 
-Aggiornato il 2026-12-23, Parte B: server pubblicato e misurato su Cloudflare con dati finti.
+Aggiornato il 2026-12-25, Parte B: passo 5 completato con dati finti sul telefono vero; prossimo il passo 6, il connettore in Claude.
 
 ## Fatto e provato
 
@@ -68,9 +68,11 @@ Corretto e pubblicato su Cloudflare il 2026-12-25: nessuna operazione rilegge pi
 
 ## Da provare al passo 5, sull'OPPO, con dati finti
 
-- [ ] **Ripristina**: l'app si chiude, avvisa, la si riapre a mano e i dati sono quelli giusti.
+- [x] **Collegamento con il codice QR**, provato il 2026-12-25 con il server vero.
+- [x] **Una scrittura e una lettura**, provate il 2026-12-25 con un client MCP di prova al posto di Claude: la voce finta compare una volta sola nell'app e nella rilettura, con i valori giusti.
+- [x] **Ripristina**, provato una volta il 2026-12-25: l'app avvisa e si chiude; riaperta a mano, resta la voce salvata nel backup e sparisce quella aggiunta dopo. Il comando già applicato non viene rieseguito.
 - [x] **Pulsanti in basso nei pannelli**, provato il 2026-12-23 con una voce finta creata a mano da «Aggiunta rapida», app non collegata al server. Con la barra a tre pulsanti di Android «Elimina voce» si legge per intero, funziona al primo tocco e la voce sparisce. Provato solo il pannello delle voci del diario.
-- [ ] **Sincronizzazione ad app chiusa**. Impostazioni preparate il 2026-12-23, effetto non ancora provato.
+- [x] **Sincronizzazione ad app chiusa**, provata una volta il 2026-12-25: app tolta dalle app recenti, telefono staccato dal cavo, risparmio energetico acceso. Una voce inviata alle 14:08 è stata applicata alle 14:18, una volta sola, senza aprire l'app. Non provato: di notte, dopo ore di inattività o dopo un riavvio del telefono.
 
 Impostazioni di Food You API su ColorOS 11.1, riferite dal proprietario:
 
@@ -79,14 +81,14 @@ Impostazioni di Food You API su ColorOS 11.1, riferite dal proprietario:
 | Gestione app → Elenco app → Food You API → Utilizzo batteria: «Consenti attività in background» | Accesa il 2026-12-23 |
 | Stessa schermata: «Consenti avvio automatico» | Accesa il 2026-12-23 |
 | Batteria → Altre impostazioni batteria → Ottimizza uso batteria → Food You API | «Non ottimizzare» |
-| Modalità risparmio energetico, di tutto il telefono | Accesa, non cambiata: può ritardare la sincronizzazione ad app chiusa |
+| Modalità risparmio energetico, di tutto il telefono | Accesa, non cambiata: nella prova del 2026-12-25 non ha impedito la sincronizzazione |
 | Ottimizzazione standby durante il sonno, di tutto il telefono | Accesa, non cambiata: può ritardarla di notte |
 | Super risparmio energetico | Stato non riferito |
 
 ## Non provato
 
 - **Claude vero**, dal telefono e dal sito: la prova usa il client MCP ufficiale.
-- **Il telefono di destinazione**: l'app è installata accanto all'originale e si usa, ma mancano la fotocamera per il codice QR (provata solo la lettura dell'immagine) e la sincronizzazione, anche con app chiusa. Il produttore limita molto le app in background.
+- **Il telefono di destinazione**: la sincronizzazione ad app chiusa di notte, dopo ore di inattività o dopo un riavvio. Il produttore limita molto le app in background.
 - **Passaggio dei dati dall'app originale** con «Sostituisci il database»: la parte che scambia il file è dell'app originale; la scelta del file a mano non è stata provata nell'emulatore.
 - **Workflow «APK firmato»**: serve la chiave personale e si avvia solo a mano. La firma con una chiave creata allo stesso modo è stata provata in locale.
 - **Nomi dei menu nella guida**: quelli di ColorOS, Cloudflare, GitHub e claude.ai vengono da documentazione e guide in rete, non da una prova. Possono essere un po' diversi.
