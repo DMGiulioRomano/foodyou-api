@@ -1,6 +1,6 @@
 # Stato
 
-Aggiornato il 2026-12-25, Parte B: passi da 1 a 8 completati; istruzioni di ripristino e testo per il progetto Claude scritti, fuori dal repository. Fino all'inizio di gennaio 2027 l'app originale resta installata come riserva.
+Aggiornato il 2026-12-26, Parte B: tutti i 10 passi completati. Istruzioni di ripristino e istruzioni del progetto Claude stanno fuori dal repository. Fino all'inizio di gennaio 2027 l'app originale resta installata come riserva.
 
 ## Fatto e provato
 
@@ -95,9 +95,13 @@ Impostazioni di Food You API su ColorOS 11.1, riferite dal proprietario:
 
 Dal telefono, con la sola rete mobile e il Claude vero: un cibo cercato, aggiunto a oggi, visto nell'app ed eliminato. Il diario è tornato vuoto e il prodotto è rimasto.
 
+## Uso con il progetto Claude, 2026-12-26
+
+Con il Claude vero, dal computer, e i dati veri: 2 prodotti creati, 4 ricette create e 27 modificate con `modifica_ricetta`, comprese quelle che usano prodotti ancora in coda (`nuovo:<id>`). 33 comandi applicati, nessuno rifiutato. Nomi, note, ingredienti e grammi riletti dal server coincidono con quelli chiesti; le altre ricette non sono cambiate. In una prova di sola lettura Claude ha proposto un pasto partendo da ciò che restava degli obiettivi del giorno, con i conti giusti.
+
 ## Non provato
 
-- **Claude vero**: provati il 2026-12-25, dall'app sul telefono, solo `leggi_giorno`, `leggi_obiettivi`, `aggiungi_al_diario`, `imposta_obiettivi`, `cerca_cibo`, `elimina_voce` e `stato_comandi`. Ha mostrato la modifica prima di inviarla, ha detto «in coda» e ha dichiarato l'esito solo dopo il controllo. Gli altri strumenti sono provati con client MCP di prova. Non provato dal sito.
+- **Claude vero**: non ancora usati `modifica_voce`, `modifica_prodotto`, `importa_csv` ed `esporta_csv`; per `leggi_ricetta` non c'è una traccia che lo confermi. Sono provati con client MCP di prova. Con gli altri strumenti Claude ha mostrato la modifica prima di inviarla, ha detto «in coda» e ha dichiarato l'esito solo dopo il controllo.
 - **Il telefono di destinazione**: la sincronizzazione ad app chiusa di notte, dopo ore di inattività o dopo un riavvio. Il produttore limita molto le app in background.
 - **Workflow «APK firmato»**: serve la chiave personale e si avvia solo a mano. La firma con una chiave creata allo stesso modo è stata provata in locale.
 - **Nomi dei menu nella guida**: quelli di ColorOS, Cloudflare, GitHub e claude.ai vengono da documentazione e guide in rete, non da una prova. Possono essere un po' diversi.
@@ -112,7 +116,7 @@ Dal telefono, con la sola rete mobile e il Claude vero: un cibo cercato, aggiunt
 
 ## Prossimo passo
 
-- Parte B, con il proprietario: [GUIDA_PARTE_B.md](GUIDA_PARTE_B.md).
+- Settimana di prova con l'app originale come riserva, fino all'inizio di gennaio 2027. Poi il proprietario decide se tenerla.
 
 ## Da sapere
 
